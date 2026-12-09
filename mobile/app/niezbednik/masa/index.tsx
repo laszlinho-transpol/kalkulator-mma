@@ -7,7 +7,7 @@ import { RysunekKafelkaMasy, type RodzajRysunkuMasy } from '../../../src/compone
 
 const KALKULATORY: { tytul: string; podtytul: string; rysunek: RodzajRysunkuMasy; sciezka: string; kolor: string }[] = [
   { tytul: 'Wydajność powierzchniowa', podtytul: 'Metry z tony', rysunek: 'powierzchnia', sciezka: '/niezbednik/masa/wydajnosc-powierzchniowa', kolor: '#2E86AB' },
-  { tytul: 'Wydajność grubościowa', podtytul: 'Średnia grubość', rysunek: 'grubosc', sciezka: '/niezbednik/masa/wydajnosc-grubosciowa', kolor: '#15803D' },
+  { tytul: 'Ustawienia stołu', podtytul: 'Tamper i wibracja', rysunek: 'stol', sciezka: '/niezbednik/masa/ustawienia-stolu', kolor: '#0F766E' },
   { tytul: 'Ustawianie wskaźnika rozkładarki', podtytul: 'Stół, poszerzenia i wymiary', rysunek: 'wskaznik', sciezka: '/niezbednik/masa/wskaznik-rozkladarki', kolor: '#E8A020' },
 ];
 

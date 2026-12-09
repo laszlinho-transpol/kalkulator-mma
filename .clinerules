@@ -86,7 +86,8 @@ Ilość aut       = ceil(Masa_Mg / Tonaz_auta)   [domyślnie 25.5t, edytowalne]
 4. Tekst w kafelkach menu nie może być ucinany – wyrazy w całości
 5. Płynne scrollowanie we wszystkich listach
 6. Dane są zachowywane lokalnie (Zustand + AsyncStorage) – offline-first
-7. **Spójny styl – `mobile/STYL.md` (obowiązkowy przy każdym nowym ekranie/opcji).** Ekrany składamy wyłącznie
+7. **Klawiatura liczbowa:** po wejściu w pole wcześniej wpisane dane zostają w okienku. Cyfry, przecinek, cofnięcie i zmiana znaku poprawiają tę wartość. Dopiero klawisz **C** czyści zawartość i pozwala wpisać liczbę od nowa. Dotyczy własnej klawiatury numerycznej w aplikacji (`KlawiaturaLiczb`, `klawiszLiczby`).
+8. **Spójny styl – `mobile/STYL.md` (obowiązkowy przy każdym nowym ekranie/opcji).** Ekrany składamy wyłącznie
    z klocków `mobile/src/components/ui` i tokenów `mobile/src/constants/styl.ts`:
    - dane zawsze edytowalne; przyciski interaktywne z płynnym przejściem na nową stronę,
    - pola parami w dwóch kolumnach, etykieta/jednostka nie przeskakuje do nowej linii,

@@ -2,7 +2,7 @@
 // WERSJA APLIKACJI + lista zmian (changelog)
 // ============================================================
 
-export const WERSJA_APLIKACJI = '1.8.76';
+export const WERSJA_APLIKACJI = '1.8.77';
 
 /** SHA wdrożenia Pages (`EXPO_PUBLIC_MMA_BUILD`) – widać, czy przeglądarka nie trzyma starego JS. */
 export const MMA_WEB_BUILD =
@@ -16,6 +16,16 @@ export interface WpisChangelog {
 }
 
 export const CHANGELOG: WpisChangelog[] = [
+  {
+    wersja: '1.8.77',
+    data: '2026-12-09',
+    tytul: 'Ustawienia stołu i klawiatura, która nie kasuje pola',
+    zmiany: [
+      'Klawiatura liczbowa zostawia wcześniej wpisaną wartość. Czyści ją tylko klawisz C',
+      'Z Masa i sprzęt znika wydajność grubościowa',
+      'Kafelek Ustawienia stołu: tamper, wibracja i uderzenia na metr dla podbudowy, wiążącej, ścieralnej i SMA',
+    ],
+  },
   {
     wersja: '1.8.76',
     data: '2026-11-19',
