@@ -6,7 +6,7 @@ import Svg, { Circle, G, Line, Path, Polyline, Rect, Text as SvgText } from 'rea
 
 export const CZCIONKA = Platform.select({ ios: 'Helvetica', android: 'sans-serif', default: 'Arial, Helvetica, sans-serif' });
 
-export type RodzajRysunku = 'szkic' | 'przekroj' | 'spadki' | 'luki' | 'wierzcholek' | 'katProsty';
+export type RodzajRysunku = 'szkic' | 'przekroj' | 'spadki' | 'luki' | 'wierzcholek' | 'katProsty' | 'tyczenie';
 
 /** Mały rysunek na kafelek (100 × 56), w kolorze działu. */
 export function RysunekKafelka({ rodzaj, kolor, tusz }: { rodzaj: RodzajRysunku; kolor: string; tusz: string }) {
@@ -65,6 +65,17 @@ export function RysunekKafelka({ rodzaj, kolor, tusz }: { rodzaj: RodzajRysunku;
           <Line x1={50} y1={46} x2={50} y2={16} {...kreska} strokeWidth={1.6} />
           <SvgText x={55} y={36} fontSize={12} fontWeight="800" fill={tusz}>X</SvgText>
           {pkt(10, 46, tusz)}{pkt(90, 46, tusz)}{pkt(50, 15)}
+        </G>
+      ) : null}
+      {rodzaj === 'tyczenie' ? (
+        <G>
+          <Line x1={24} y1={16} x2={24} y2={40} {...kreska} />
+          <Line x1={76} y1={26} x2={76} y2={40} {...kreska} />
+          <Path d="M18 40 L30 40 L24 48 Z" fill={kolor} stroke={tusz} strokeWidth={1} />
+          <Path d="M70 40 L82 40 L76 48 Z" fill={kolor} stroke={tusz} strokeWidth={1} />
+          {pkt(24, 16)}{pkt(76, 26)}
+          <SvgText x={36} y={20} fontSize={11} fontWeight="800" fill={tusz}>A</SvgText>
+          <SvgText x={62} y={30} fontSize={11} fontWeight="800" fill={tusz} textAnchor="end">B</SvgText>
         </G>
       ) : null}
       {rodzaj === 'katProsty' ? (

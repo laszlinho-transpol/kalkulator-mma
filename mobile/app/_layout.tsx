@@ -186,6 +186,7 @@ export default function RootLayout() {
         <Stack.Screen name="niezbednik/masa/wskaznik-rozkladarki" options={{ headerShown: false }} />
         <Stack.Screen name="niezbednik/geodezja/index" options={{ headerShown: false }} />
         <Stack.Screen name="niezbednik/geodezja/spadki" options={{ headerShown: false }} />
+        <Stack.Screen name="niezbednik/geodezja/tyczenie-rzednych" options={{ headerShown: false }} />
         <Stack.Screen name="niezbednik/geodezja/luki" options={{ headerShown: false }} />
         <Stack.Screen name="niezbednik/geodezja/kat-prosty" options={{ headerShown: false }} />
         <Stack.Screen name="niezbednik/geodezja/wierzcholek-luku" options={{ headerShown: false }} />

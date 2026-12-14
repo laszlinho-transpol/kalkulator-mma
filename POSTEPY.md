@@ -849,3 +849,13 @@ Własna klawiatura liczbowa nie zastępuje już zawartości pola pierwszym klawi
 5. „Edytuj bazę” zapisuje tamper, wibrację, prędkość bazową, grubość bazową i max wibrację warstwy. „Przywróć fabryczne” wraca do nastaw z specyfikacji. Baza zostaje w telefonie, osobno dla każdej warstwy.
 6. Tamper powyżej 1800 obr./min blokuje się na maksimum maszyny i pokazuje ostrzeżenie. Wibracja 0 w bazie daje WYŁ.
 
+---
+
+## ETAP 25 – Tyczenie po rzędnych (1.8.78)
+**Data:** 2026-12-14
+**Status:** ✅ UKOŃCZONY
+**Branch:** `cursor/kalkulator-mma-tyczenie-rzednych-0a0b`
+**Wersja aplikacji:** 1.8.78
+
+W Geodezji i pomiarach jest kafelek „Tyczenie po rzędnych”. Punkt A i punkt B mają rzędną w metrach i odczyt łaty w milimetrach. Jedno uzupełnione okienko odczytu i obie rzędne pokazują w drugim odczyt do uzyskania. Wyższy punkt ma mniejszy odczyt: odczyt B = odczyt A + (rzędna A − rzędna B) w milimetrach. Liczba wpisana ręcznie zostaje. Gdy oba odczyty są wpisane, wyliczenie ustępuje. Puste pole zostaje puste, dopóki da się liczyć.
+

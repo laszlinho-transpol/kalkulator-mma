@@ -2,7 +2,7 @@
 // WERSJA APLIKACJI + lista zmian (changelog)
 // ============================================================
 
-export const WERSJA_APLIKACJI = '1.8.77';
+export const WERSJA_APLIKACJI = '1.8.78';
 
 /** SHA wdrożenia Pages (`EXPO_PUBLIC_MMA_BUILD`) – widać, czy przeglądarka nie trzyma starego JS. */
 export const MMA_WEB_BUILD =
@@ -16,6 +16,16 @@ export interface WpisChangelog {
 }
 
 export const CHANGELOG: WpisChangelog[] = [
+  {
+    wersja: '1.8.78',
+    data: '2026-12-14',
+    tytul: 'Tyczenie po rzędnych',
+    zmiany: [
+      'W Geodezji i pomiarach jest kafelek Tyczenie po rzędnych',
+      'Jedna wpisana łata i obie rzędne dają odczyt, jaki trzeba uzyskać w drugim punkcie',
+      'Liczba wpisana ręcznie zostaje. Gdy oba odczyty są wpisane, wyliczenie ustępuje',
+    ],
+  },
   {
     wersja: '1.8.77',
     data: '2026-12-09',
