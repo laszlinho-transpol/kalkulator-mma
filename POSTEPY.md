@@ -859,3 +859,13 @@ Własna klawiatura liczbowa nie zastępuje już zawartości pola pierwszym klawi
 
 W Geodezji i pomiarach jest kafelek „Tyczenie po rzędnych”. Punkt A i punkt B mają rzędną w metrach i odczyt łaty w milimetrach. Jedno uzupełnione okienko odczytu i obie rzędne pokazują w drugim odczyt do uzyskania. Wyższy punkt ma mniejszy odczyt: odczyt B = odczyt A + (rzędna A − rzędna B) w milimetrach. Liczba wpisana ręcznie zostaje. Gdy oba odczyty są wpisane, wyliczenie ustępuje. Puste pole zostaje puste, dopóki da się liczyć.
 
+---
+
+## ETAP 26 – Tyczenie od repera (1.8.79)
+**Data:** 2026-12-15
+**Status:** ✅ UKOŃCZONY
+**Branch:** `cursor/kalkulator-mma-tyczenie-rzednych-0a0b`
+**Wersja aplikacji:** 1.8.79
+
+Na tym samym ekranie „Tyczenie po rzędnych” doszła praca od repera. Rzędna repera i odczyt na reperze dają wysokość instrumentu: HI = rzędna + odczyt (metry i milimetry są przeliczone). HI można też wpisać samemu — własny wpis nie jest nadpisywany. Puste okienko punktu pokazuje odczyt HI − rzędna. Dotychczasowe liczenie między A i B zostaje, gdy nie ma HI. Gdy punkt ma rzędną projektową i rzeczywisty odczyt, widać odchyłkę w milimetrach: plus za wysoko, minus za nisko, zero na rzędnej.
+

@@ -5,22 +5,25 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  AppHeader, Etykieta, Sekcja, Wiersz, WycinekPola, WycinekWiersz, WycinekWyniku, ZasadaDzialania, useMotyw,
+  AppHeader, Etykieta, RamkaWyniku, Sekcja, Wiersz, WycinekPola, WycinekWiersz, WycinekWyniku, ZasadaDzialania, useMotyw,
 } from '../../../src/components/ui';
-import { KlawiaturaLiczb, PoleLiczby, StrefaKlawiatury, usePrzewijanieDoDanych } from '../../../src/components/geodezja/KlawiaturaLiczb';
-import { tyczeniePoRzednych } from '../../../src/utils/tyczenieRzednych';
+import { KlawiaturaLiczb, PoleLiczby, StrefaKlawiatury, usePrzewijanieDoStref } from '../../../src/components/geodezja/KlawiaturaLiczb';
+import { tyczeniePoRzednych, type OdchylkaPunktu } from '../../../src/utils/tyczenieRzednych';
 
 const ZASADA = 'geodezja/tyczenie-rzednych';
 
 export default function TyczenieRzednychScreen() {
   const theme = useMotyw();
   const insets = useSafeAreaInsets();
-  const { przewijanie, dane } = usePrzewijanieDoDanych();
+  const { przewijanie, widokStrefy } = usePrzewijanieDoStref();
+  const [rzednaRepera, setRzednaRepera] = useState('');
+  const [odczytRepera, setOdczytRepera] = useState('');
+  const [hi, setHi] = useState('');
   const [rzednaA, setRzednaA] = useState('');
   const [rzednaB, setRzednaB] = useState('');
   const [odczytA, setOdczytA] = useState('');
   const [odczytB, setOdczytB] = useState('');
-  const widok = tyczeniePoRzednych({ rzednaA, rzednaB, odczytA, odczytB });
+  const widok = tyczeniePoRzednych({ rzednaA, rzednaB, odczytA, odczytB, rzednaRepera, odczytRepera, hi });
 
   return (
     <View style={[styles.ekran, { backgroundColor: theme.colors.background }]}>
@@ -57,16 +60,69 @@ export default function TyczenieRzednychScreen() {
                   <WycinekPola etykieta="Odczyt B" wartosc="1700" jednostka="mm" aktywne />
                 </WycinekWiersz>
               ),
-              opis: 'Gdy oba odczyty są wpisane ręcznie, wyliczenie **ustępuje**. Puste okienko zostaje puste, dopóki nie ma obu rzędnych i jednego odczytu. Klawisz **C** czyści pole.',
+              opis: 'Gdy oba odczyty są wpisane ręcznie, wyliczenie **ustępuje**. Puste okienko zostaje puste, dopóki nie da się liczyć. Klawisz **C** czyści pole.',
+            },
+            {
+              tytul: 'Od repera',
+              rysunek: <WycinekWyniku etykieta="Wysokość instrumentu" wartosc="101,500 m" />,
+              opis: 'Wpisz **rzędną repera** i **odczyt na reperze**. Wysokość instrumentu to rzędna plus odczyt: 100 m i 1500 mm dają **101,500 m**. Możesz też wpisać HI od razu, gdy już ją znasz.',
+            },
+            {
+              tytul: 'Odczyt i odchyłka',
+              rysunek: <WycinekWyniku etykieta="Odchyłka B" wartosc="-15 mm, za nisko" />,
+              opis: 'Puste okienko punktu pokazuje odczyt **HI minus rzędna**. Gdy wpiszesz rzeczywisty odczyt, zobaczysz, czy punkt jest **za wysoko**, **za nisko**, czy **na rzędnej**. Plus znaczy za wysoko.',
             },
           ]}
         />
 
-        <StrefaKlawiatury>
-          <View ref={dane}>
+        <View ref={widokStrefy('reper')}>
+          <StrefaKlawiatury nazwa="reper">
+            <Sekcja
+              tytul="Reper"
+              info="Rzędna repera w metrach, odczyt łaty w milimetrach. HI = rzędna + odczyt. Wpisane HI zostaje i nie jest nadpisywane z repera."
+            >
+              <Wiersz>
+                <PoleLiczby
+                  etykieta="Rzędna repera"
+                  value={rzednaRepera}
+                  onChangeText={setRzednaRepera}
+                  jednostka="m"
+                  accessibilityLabel="Rzędna repera [m]"
+                />
+                <PoleLiczby
+                  etykieta="Odczyt na reperze"
+                  value={odczytRepera}
+                  onChangeText={setOdczytRepera}
+                  jednostka="mm"
+                  accessibilityLabel="Odczyt łaty na reperze [mm]"
+                />
+              </Wiersz>
+              <PoleLiczby
+                etykieta="Wysokość instrumentu"
+                value={hi}
+                onChangeText={setHi}
+                jednostka="m"
+                placeholder={widok.hi.zrodlo === 'reper' ? widok.hi.tekst : undefined}
+                info="Wpisz, gdy znasz HI. Puste pole bierze ją z repera."
+                accessibilityLabel={widok.hi.zrodlo === 'reper' ? `Wysokość instrumentu z repera ${widok.hi.tekst} m` : 'Wysokość instrumentu [m]'}
+              />
+              {widok.hi.zrodlo !== 'brak' ? (
+                <RamkaWyniku
+                  etykieta={widok.hi.zrodlo === 'reper' ? 'Wysokość instrumentu z repera' : 'Wysokość instrumentu'}
+                  wartosc={`${widok.hi.tekst} m`}
+                  accessibilityLabel={`Wysokość instrumentu ${widok.hi.tekst} m`}
+                />
+              ) : null}
+              <KlawiaturaLiczb />
+            </Sekcja>
+          </StrefaKlawiatury>
+        </View>
+
+        <View ref={widokStrefy('punkty')}>
+          <StrefaKlawiatury nazwa="punkty">
             <Sekcja
               tytul="Punkty"
-              info="Rzędne w metrach, odczyt łaty w milimetrach. Wyższy punkt ma mniejszy odczyt. Własny wpis zostaje — cel pojawia się tylko w pustym okienku."
+              info="Rzędne w metrach, odczyt łaty w milimetrach. Puste okienko liczy się z HI albo z drugiego punktu. Własny wpis zostaje. Odchyłka mówi, czy punkt jest za wysoko, czy za nisko."
             >
               <Etykieta tekst="Punkt A" />
               <Wiersz>
@@ -87,6 +143,7 @@ export default function TyczenieRzednychScreen() {
                 />
               </Wiersz>
               {widok.a.zrodlo === 'cel' ? <Cel tekst={widok.a.tekst} punkt="A" /> : null}
+              {widok.odchylkaA ? <OdchylkaLinia odchylka={widok.odchylkaA} punkt="A" /> : null}
 
               <Etykieta tekst="Punkt B" />
               <Wiersz>
@@ -107,10 +164,11 @@ export default function TyczenieRzednychScreen() {
                 />
               </Wiersz>
               {widok.b.zrodlo === 'cel' ? <Cel tekst={widok.b.tekst} punkt="B" /> : null}
+              {widok.odchylkaB ? <OdchylkaLinia odchylka={widok.odchylkaB} punkt="B" /> : null}
               <KlawiaturaLiczb />
             </Sekcja>
-          </View>
-        </StrefaKlawiatury>
+          </StrefaKlawiatury>
+        </View>
       </ScrollView>
     </View>
   );
@@ -121,6 +179,16 @@ function Cel({ tekst, punkt }: { tekst: string; punkt: 'A' | 'B' }) {
   return (
     <Text accessibilityLabel={`Do uzyskania w ${punkt}: ${tekst} mm`} style={{ color: theme.colors.success, fontWeight: '800' }}>
       Do uzyskania w {punkt}: {tekst} mm
+    </Text>
+  );
+}
+
+function OdchylkaLinia({ odchylka, punkt }: { odchylka: OdchylkaPunktu; punkt: 'A' | 'B' }) {
+  const theme = useMotyw();
+  const kolor = odchylka.mm === 0 ? theme.colors.success : theme.colors.danger;
+  return (
+    <Text accessibilityLabel={`Odchyłka ${punkt}: ${odchylka.tekst}`} style={{ color: kolor, fontWeight: '800' }}>
+      Odchyłka {punkt}: {odchylka.tekst}
     </Text>
   );
 }

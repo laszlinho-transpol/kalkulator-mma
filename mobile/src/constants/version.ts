@@ -2,7 +2,7 @@
 // WERSJA APLIKACJI + lista zmian (changelog)
 // ============================================================
 
-export const WERSJA_APLIKACJI = '1.8.78';
+export const WERSJA_APLIKACJI = '1.8.79';
 
 /** SHA wdrożenia Pages (`EXPO_PUBLIC_MMA_BUILD`) – widać, czy przeglądarka nie trzyma starego JS. */
 export const MMA_WEB_BUILD =
@@ -16,6 +16,16 @@ export interface WpisChangelog {
 }
 
 export const CHANGELOG: WpisChangelog[] = [
+  {
+    wersja: '1.8.79',
+    data: '2026-12-15',
+    tytul: 'Tyczenie po rzędnych od repera',
+    zmiany: [
+      'Rzędna repera i odczyt na reperze dają wysokość instrumentu',
+      'Znane HI i rzędna punktu pokazują odczyt łaty: HI minus rzędna',
+      'Gdy jest rzędna projektowa i rzeczywisty odczyt, widać odchyłkę w milimetrach: za wysoko, za nisko albo na rzędnej',
+    ],
+  },
   {
     wersja: '1.8.78',
     data: '2026-12-14',
