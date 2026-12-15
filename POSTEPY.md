@@ -828,3 +828,24 @@ Użytkownik wpisuje **auto + metry**, a program:
 ### Build
 - Nowy build Android jest potrzebny dla modułu kontaktów (`expo-contacts`, od 1.8.32) – wybór numeru dla wytwórni i pracownika
 
+---
+
+## ETAP 24 – Ustawienia stołu i klawiatura (1.8.77)
+**Data:** 2026-12-09
+**Status:** ✅ UKOŃCZONY
+**Branch:** `cursor/kalkulator-mma-ustawienia-stolu-0a0b`
+**Wersja aplikacji:** 1.8.77
+
+`cel_projektu.pdf` nie ma w repozytorium. Zmiany są według zatwierdzonej specyfikacji.
+
+### Klawiatura
+Własna klawiatura liczbowa nie zastępuje już zawartości pola pierwszym klawiszem. Wpisane dane zostają. Klawisz C czyści okienko i od niego zaczyna się nowa liczba. Zasada jest w `.clinerules`.
+
+### Masa i sprzęt
+1. Usunięty kafelek i widok „Wydajność grubościowa”.
+2. Kafelek „Ustawienia stołu” z zakładkami Podbudowa, Wiążąca, Ścieralna i SMA.
+3. Na zakładce widać tamper [obr./min], wibrację [obr./min] i uderzenia na metr [ud./m].
+4. Suwaki z przyciskami +/−: prędkość 1,0–7,0 m/min co 0,1 oraz grubość 2–16 cm co 0,5. Startują od bazy warstwy.
+5. „Edytuj bazę” zapisuje tamper, wibrację, prędkość bazową, grubość bazową i max wibrację warstwy. „Przywróć fabryczne” wraca do nastaw z specyfikacji. Baza zostaje w telefonie, osobno dla każdej warstwy.
+6. Tamper powyżej 1800 obr./min blokuje się na maksimum maszyny i pokazuje ostrzeżenie. Wibracja 0 w bazie daje WYŁ.
+

@@ -5,7 +5,7 @@ import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-
 import { CZCIONKA } from '../geodezja/RysunkiGeodezji';
 import { Rys } from '../geodezja/ZasadyGeodezji';
 
-export type RodzajRysunkuMasy = 'powierzchnia' | 'grubosc' | 'wskaznik';
+export type RodzajRysunkuMasy = 'powierzchnia' | 'stol' | 'wskaznik';
 
 /** Mały rysunek na kafelek (100 × 56), w kolorze działu. */
 export function RysunekKafelkaMasy({ rodzaj, kolor, tusz }: { rodzaj: RodzajRysunkuMasy; kolor: string; tusz: string }) {
@@ -25,15 +25,13 @@ export function RysunekKafelkaMasy({ rodzaj, kolor, tusz }: { rodzaj: RodzajRysu
             <SvgText x={67} y={53} fontSize={10} fontWeight="800" fill={kolor} textAnchor="middle">m</SvgText>
           </G>
         ) : null}
-        {rodzaj === 'grubosc' ? (
+        {rodzaj === 'stol' ? (
           <G>
-            <Rect x={8} y={24} width={70} height={10} fill={kolor} fillOpacity={0.45} {...kreska} />
-            <Rect x={8} y={34} width={70} height={14} fill={kolor} fillOpacity={0.12} {...kreska} />
-            <Line x1={88} y1={24} x2={88} y2={34} {...kreska} />
-            <Path d="M88 24 L85 28 M88 24 L91 28 M88 34 L85 30 M88 34 L91 30" {...kreska} fill="none" />
-            <SvgText x={80} y={16} fontSize={10} fontWeight="800" fill={kolor} textAnchor="middle">cm</SvgText>
-            <Path d="M20 6 L34 6 L34 14 L20 14 Z" fill={tusz} fillOpacity={0.25} {...kreska} />
-            <SvgText x={44} y={14} fontSize={9} fontWeight="800" fill={tusz}>Mg</SvgText>
+            <Rect x={18} y={8} width={64} height={16} rx={3} fill={kolor} fillOpacity={0.35} {...kreska} />
+            <Line x1={28} y1={24} x2={28} y2={36} stroke={kolor} strokeWidth={2.2} strokeLinecap="round" />
+            <Line x1={72} y1={24} x2={72} y2={36} stroke={kolor} strokeWidth={2.2} strokeLinecap="round" />
+            <Rect x={8} y={36} width={84} height={8} fill={kolor} fillOpacity={0.7} {...kreska} />
+            <SvgText x={50} y={20} fontSize={9} fontWeight="800" fill={tusz} textAnchor="middle">obr.</SvgText>
           </G>
         ) : null}
         {rodzaj === 'wskaznik' ? (

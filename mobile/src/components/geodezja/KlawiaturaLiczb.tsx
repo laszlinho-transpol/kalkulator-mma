@@ -12,8 +12,6 @@ import { klawiszLiczby } from '../../utils/klawiszLiczby';
 type Aktywne = {
   id: string;
   strefa: string;
-  /** Pierwszy klawisz zastępuje całą wartość (jak zaznaczony tekst). */
-  zastap: boolean;
   pole: { current: { wartosc: string; zmien: (t: string) => void; onGotowe?: () => void } };
 };
 
@@ -97,7 +95,7 @@ export function PoleLiczby({ etykieta, value, onChangeText, placeholder, accessi
   const akt = useSyncExternalStore(subskrybuj, stan, stan);
   const aktywuj = () => {
     Keyboard.dismiss();
-    aktywne = { id, strefa, zastap: true, pole };
+    aktywne = { id, strefa, pole };
     powiadom();
   };
   useEffect(() => {
@@ -146,11 +144,7 @@ export function KlawiaturaLiczb() {
       gotowe?.();
       return;
     }
-    a.pole.current.zmien(klawiszLiczby(a.pole.current.wartosc, k, a.zastap));
-    if (a.zastap) {
-      aktywne = { ...a, zastap: false };
-      powiadom();
-    }
+    a.pole.current.zmien(klawiszLiczby(a.pole.current.wartosc, k));
   };
 
   return (

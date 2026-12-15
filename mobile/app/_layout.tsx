@@ -20,6 +20,7 @@ import { useSprzetStore } from '../src/stores/sprzetStore';
 import { useRaportyBudowyStore } from '../src/stores/raportyBudowyStore';
 import { useHarmonogramStore } from '../src/stores/harmonogramStore';
 import { useGeodezjaStore } from '../src/stores/geodezjaStore';
+import { useUstawieniaStoluStore } from '../src/stores/ustawieniaStoluStore';
 import { lightTheme, darkTheme } from '../src/constants/theme';
 import { LoadingScreen } from '../src/components/common/LoadingScreen';
 import { ErrorBoundary } from '../src/components/common/ErrorBoundary';
@@ -47,6 +48,7 @@ export default function RootLayout() {
   const zaladujRaportyBudowy = useRaportyBudowyStore((s) => s.zaladuj);
   const zaladujHarmonogram = useHarmonogramStore((s) => s.zaladuj);
   const zaladujGeodezje = useGeodezjaStore((s) => s.zaladuj);
+  const zaladujUstawieniaStolu = useUstawieniaStoluStore((s) => s.zaladuj);
 
   const [ladowanie, setLadowanie] = useState(true);
   const [loadingWidoczny, setLoadingWidoczny] = useState(true);
@@ -72,6 +74,7 @@ export default function RootLayout() {
           zaladujRaportyBudowy(),
           zaladujHarmonogram(),
           zaladujGeodezje(),
+          zaladujUstawieniaStolu(),
         ]);
         const onboardingComplete = await AsyncStorage.getItem(KLUCZ_ONBOARDING);
         if (!onboardingComplete) {
@@ -179,7 +182,7 @@ export default function RootLayout() {
         <Stack.Screen name="niezbednik/index" options={{ headerShown: false }} />
         <Stack.Screen name="niezbednik/masa/index" options={{ headerShown: false }} />
         <Stack.Screen name="niezbednik/masa/wydajnosc-powierzchniowa" options={{ headerShown: false }} />
-        <Stack.Screen name="niezbednik/masa/wydajnosc-grubosciowa" options={{ headerShown: false }} />
+        <Stack.Screen name="niezbednik/masa/ustawienia-stolu" options={{ headerShown: false }} />
         <Stack.Screen name="niezbednik/masa/wskaznik-rozkladarki" options={{ headerShown: false }} />
         <Stack.Screen name="niezbednik/geodezja/index" options={{ headerShown: false }} />
         <Stack.Screen name="niezbednik/geodezja/spadki" options={{ headerShown: false }} />
