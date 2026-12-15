@@ -2,7 +2,7 @@
 // WERSJA APLIKACJI + lista zmian (changelog)
 // ============================================================
 
-export const WERSJA_APLIKACJI = '1.8.79';
+export const WERSJA_APLIKACJI = '1.8.80';
 
 /** SHA wdrożenia Pages (`EXPO_PUBLIC_MMA_BUILD`) – widać, czy przeglądarka nie trzyma starego JS. */
 export const MMA_WEB_BUILD =
@@ -16,6 +16,17 @@ export interface WpisChangelog {
 }
 
 export const CHANGELOG: WpisChangelog[] = [
+  {
+    wersja: '1.8.80',
+    data: '2026-12-15',
+    tytul: 'Tyczenie: stanowiska i lista punktów',
+    zmiany: [
+      'Przełącznik Podstawowy i Zaawansowany. Podstawowy ma stanowisko z HI i listę punktów',
+      'Zmiana stanowiska z punktu wiążącego albo z nowego repera. Stare punkty pamiętają HI swojego stanowiska',
+      'Tyczenie pokazuje wykop, nasyp albo poziom ±2 mm. Pomiar liczy samą rzędną. Powyżej instrumentu jest ostrzeżenie zamiast ujemnej łaty',
+      'Zaawansowany dodaje spadek, zamknięcie ciągu, notatkę oraz kopiowanie raportu i eksport CSV',
+    ],
+  },
   {
     wersja: '1.8.79',
     data: '2026-12-15',

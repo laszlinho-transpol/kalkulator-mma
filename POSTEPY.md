@@ -869,3 +869,17 @@ W Geodezji i pomiarach jest kafelek „Tyczenie po rzędnych”. Punkt A i punkt
 
 Na tym samym ekranie „Tyczenie po rzędnych” doszła praca od repera. Rzędna repera i odczyt na reperze dają wysokość instrumentu: HI = rzędna + odczyt (metry i milimetry są przeliczone). HI można też wpisać samemu — własny wpis nie jest nadpisywany. Puste okienko punktu pokazuje odczyt HI − rzędna. Dotychczasowe liczenie między A i B zostaje, gdy nie ma HI. Gdy punkt ma rzędną projektową i rzeczywisty odczyt, widać odchyłkę w milimetrach: plus za wysoko, minus za nisko, zero na rzędnej.
 
+---
+
+## ETAP 27 – Stanowiska i lista punktów (1.8.80)
+**Data:** 2026-12-15
+**Status:** ✅ UKOŃCZONY
+**Branch:** `cursor/kalkulator-mma-tyczenie-rzednych-0a0b`
+**Wersja aplikacji:** 1.8.80
+
+Ten sam widok „Tyczenie po rzędnych” ma na górze przełącznik Podstawowy (domyślny) i Zaawansowany. Karta stanowiska pokazuje numer i HI: rzędna repera plus odczyt wstecz. Zmiana stanowiska otwiera panel na stronie, nie okno: z punktu wiążącego albo z nowego repera. Stare punkty zostają przy HI swojego stanowiska, nowe biorą bieżące.
+
+Zamiast sztywnych punktów A i B jest lista. Start to Punkt 1 i przycisk Dodaj punkt. Duplikuj kopiuje rzędną i ustawienia, bez odczytu. Na karcie jest tyczenie rzędnej projektowanej albo pomiar istniejącej. Za wysoko: WYKOP / OBNIŻYĆ. Za nisko: NASYP / PODNIEŚĆ. W tolerancji ±2 mm: W POZIOMIE. Gdy projekt jest nad instrumentem, nie ma ujemnego odczytu, jest ostrzeżenie. Liczba wpisana ręcznie zostaje.
+
+Zaawansowany dokłada kalkulator spadku (wynik wstawia się dopiero po stuknięciu), kontrolę zamknięcia ciągu ze statusem OK albo Przekroczona, notatkę oraz Kopiuj raport i Eksportuj CSV.
+

@@ -1,94 +1,88 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { odchylkaPunktu, odczytLatyZRzednych, odczytZWysokosciInstrumentu, tyczeniePoRzednych, wysokoscInstrumentuM } from './tyczenieRzednych';
+import {
+  celLaty, csvTyczenia, hiStanowiska, odchylkaZamkniecia, polecenieRoboty, rzednaZeSpadku,
+  widokPunktu, wierszeRaportu, wysokoscInstrumentuM, wysokoscWiazacaZOdczytu,
+} from './tyczenieRzednych';
 
 describe('tyczenie po rzędnych', () => {
-  it('niższy punkt B ma większy odczyt', () => {
-    assert.equal(odczytLatyZRzednych(1500, 100, 99.85), 1650);
+  it('reper 95,260 m i odczyt 1250 mm dają HI 96,510 m', () => {
+    assert.equal(wysokoscInstrumentuM(95.26, 1250), 96.51);
+    const hi = hiStanowiska({ numer: 1, sposob: 'reper', rzedna: '95,260', odczytWstecz: '1250' });
+    assert.equal(hi, 96.51);
+    assert.equal(hiStanowiska({ numer: 1, sposob: 'reper', rzedna: '95.260', odczytWstecz: '1250' }), 96.51);
   });
 
-  it('wyższy punkt B ma mniejszy odczyt', () => {
-    assert.equal(odczytLatyZRzednych(1420, 100, 100.12), 1300);
-    assert.equal(odczytLatyZRzednych(1300, 100.12, 100), 1420);
+  it('odczyt docelowy to (HI − H proj) w milimetrach, bez ujemnej liczby', () => {
+    const hi = 96.51;
+    assert.deepEqual(celLaty(hi, 95.26), { rodzaj: 'odczyt', mm: 1250 });
+    const ponad = celLaty(hi, 97);
+    assert.equal(ponad.rodzaj, 'powyzej');
+    if (ponad.rodzaj === 'powyzej') assert.equal(ponad.mm, 490);
   });
 
-  it('puste okienko dostaje cel, a wpis zostaje', () => {
-    const w = tyczeniePoRzednych({ rzednaA: '100', rzednaB: '99,85', odczytA: '1500', odczytB: '' });
-    assert.equal(w.a.zrodlo, 'wpis');
-    assert.equal(w.a.tekst, '1500');
-    assert.equal(w.b.zrodlo, 'cel');
-    assert.equal(w.b.tekst, '1650');
+  it('1230 mm na projekcie 95,260 m każe obniżyć o 20 mm', () => {
+    const w = polecenieRoboty(96.51, 95.26, 1230);
+    assert.equal(w.rodzaj, 'wykop');
+    assert.equal(w.tekst, 'WYKOP / OBNIŻYĆ o 20 mm');
+    assert.equal(Math.round(w.hRzeczywistaM * 1000), 95280);
   });
 
-  it('liczy w drugą stronę, gdy wpisany jest tylko odczyt B', () => {
-    const w = tyczeniePoRzednych({ rzednaA: '100,00', rzednaB: '99,85', odczytA: '', odczytB: '1650' });
-    assert.equal(w.a.zrodlo, 'cel');
-    assert.equal(w.a.tekst, '1500');
-    assert.equal(w.b.zrodlo, 'wpis');
+  it('za nisko każe podnieść, a ±2 mm jest w poziomie', () => {
+    assert.equal(polecenieRoboty(96.51, 95.26, 1280).tekst, 'NASYP / PODNIEŚĆ o 30 mm');
+    assert.equal(polecenieRoboty(96.51, 95.26, 1251).tekst, 'W POZIOMIE (0 mm)');
   });
 
-  it('dwa ręczne odczyty gaszą wyliczenie', () => {
-    const w = tyczeniePoRzednych({ rzednaA: '100', rzednaB: '99,85', odczytA: '1500', odczytB: '1700' });
-    assert.equal(w.a.zrodlo, 'wpis');
-    assert.equal(w.b.zrodlo, 'wpis');
-    assert.equal(w.b.tekst, '1700');
+  it('wpisany odczyt zostaje osobno od celu', () => {
+    const pusty = widokPunktu({ tryb: 'tyczenie', hiM: 96.51, hProj: '95,260', odczyt: '' });
+    assert.equal(pusty.celMm, 1250);
+    assert.equal(pusty.polecenie, null);
+    const wpis = widokPunktu({ tryb: 'tyczenie', hiM: 96.51, hProj: '95,260', odczyt: '1230' });
+    assert.equal(wpis.celMm, 1250);
+    assert.equal(wpis.polecenie?.tekst, 'WYKOP / OBNIŻYĆ o 20 mm');
   });
 
-  it('bez obu rzędnych puste okienko zostaje puste', () => {
-    const w = tyczeniePoRzednych({ rzednaA: '100', rzednaB: '', odczytA: '1500', odczytB: '' });
-    assert.equal(w.a.zrodlo, 'wpis');
-    assert.equal(w.b.zrodlo, 'puste');
-    assert.equal(w.b.tekst, '');
+  it('pomiar liczy samą rzędną z odczytu', () => {
+    const w = widokPunktu({ tryb: 'pomiar', hiM: 96.51, hProj: '', odczyt: '1480' });
+    assert.equal(w.celMm, null);
+    assert.equal(Math.round((w.hRzeczywistaM ?? 0) * 1000), 95030);
   });
 
-  it('reper 100 m i odczyt 1500 mm dają HI 101,500 m', () => {
-    assert.equal(wysokoscInstrumentuM(100, 1500), 101.5);
-    const w = tyczeniePoRzednych({
-      rzednaA: '', rzednaB: '', odczytA: '', odczytB: '',
-      rzednaRepera: '100', odczytRepera: '1500',
+  it('spadek 2% na 10 m podnosi bazę o 0,200 m', () => {
+    assert.equal(Math.round(rzednaZeSpadku(95.26, 2, '%', 10) * 1000), 95460);
+    assert.equal(Math.round(rzednaZeSpadku(95.26, 5, '‰', 20) * 1000), 95360);
+  });
+
+  it('zamknięcie ±2 mm jest OK, większe jest przekroczone', () => {
+    assert.equal(odchylkaZamkniecia(96.51, 1252, 95.26).status, 'OK');
+    const duza = odchylkaZamkniecia(96.51, 1200, 95.26);
+    assert.equal(duza.status, 'Przekroczona');
+    assert.equal(duza.mm, 50);
+  });
+
+  it('nowe stanowisko bierze wysokość punktu wiążącego i nowy odczyt wstecz', () => {
+    const h = wysokoscWiazacaZOdczytu(96.51, '1480');
+    assert.equal(Math.round((h ?? 0) * 1000), 95030);
+    const hi = hiStanowiska({ numer: 2, sposob: 'wiazacy', rzedna: '95,030', odczytWstecz: '1320' });
+    assert.equal(hi, 96.35);
+  });
+
+  it('raport i CSV pamiętają HI stanowiska punktu', () => {
+    const wiersze = wierszeRaportu({
+      stanowiska: [
+        { id: 's1', numer: 1, sposob: 'reper', rzedna: '95,260', odczytWstecz: '1250' },
+        { id: 's2', numer: 2, sposob: 'wiazacy', rzedna: '95,280', odczytWstecz: '1400' },
+      ],
+      punkty: [
+        { nazwa: 'Oś', notatka: 'oś', tryb: 'tyczenie', stanowiskoId: 's1', hProj: '95,260', odczyt: '1230' },
+        { nazwa: 'Punkt 2', notatka: '', tryb: 'pomiar', stanowiskoId: 's2', hProj: '', odczyt: '1000' },
+      ],
     });
-    assert.equal(w.hi.zrodlo, 'reper');
-    assert.equal(w.hi.tekst, '101,500');
-  });
-
-  it('z HI liczy odczyt pustego punktu i nie rusza wpisu', () => {
-    assert.equal(odczytZWysokosciInstrumentu(101.5, 99.85), 1650);
-    const w = tyczeniePoRzednych({
-      rzednaA: '100', rzednaB: '99,85', odczytA: '', odczytB: '1700',
-      rzednaRepera: '100', odczytRepera: '1500',
-    });
-    assert.equal(w.a.zrodlo, 'cel');
-    assert.equal(w.a.tekst, '1500');
-    assert.equal(w.b.zrodlo, 'wpis');
-    assert.equal(w.b.tekst, '1700');
-    assert.equal(w.odchylkaB?.mm, -50);
-    assert.equal(w.odchylkaB?.slowo, 'za nisko');
-  });
-
-  it('wpisane HI ma pierwszeństwo przed reperem', () => {
-    const w = tyczeniePoRzednych({
-      rzednaA: '100', rzednaB: '', odczytA: '', odczytB: '',
-      rzednaRepera: '100', odczytRepera: '1500', hi: '102',
-    });
-    assert.equal(w.hi.zrodlo, 'wpis');
-    assert.equal(w.hi.tekst, '102,000');
-    assert.equal(w.a.tekst, '2000');
-  });
-
-  it('odchyłka: plus za wysoko, minus za nisko, zero na rzędnej', () => {
-    const hi = 101.5;
-    assert.deepEqual(
-      { mm: odchylkaPunktu(hi, 1630, 99.85).mm, slowo: odchylkaPunktu(hi, 1630, 99.85).slowo },
-      { mm: 20, slowo: 'za wysoko' },
-    );
-    assert.equal(odchylkaPunktu(hi, 1665, 99.85).tekst, '-15 mm, za nisko');
-    assert.equal(odchylkaPunktu(hi, 1650, 99.85).tekst, '0 mm, na rzędnej');
-  });
-
-  it('bez HI nie ma odchyłki, a dwa punkty liczą się po staremu', () => {
-    const w = tyczeniePoRzednych({ rzednaA: '100', rzednaB: '99,85', odczytA: '1500', odczytB: '1700' });
-    assert.equal(w.hi.zrodlo, 'brak');
-    assert.equal(w.odchylkaA, null);
-    assert.equal(w.odchylkaB, null);
+    assert.equal(wiersze[0].hi, '96,510');
+    assert.equal(wiersze[0].polecenie, 'WYKOP / OBNIŻYĆ o 20 mm');
+    assert.equal(wiersze[1].stanowisko, '#2');
+    assert.equal(wiersze[1].hi, '96,680');
+    assert.match(csvTyczenia(wiersze), /Oś/);
+    assert.match(csvTyczenia(wiersze), /96,510/);
   });
 });
