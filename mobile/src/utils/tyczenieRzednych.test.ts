@@ -1,88 +1,99 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  celLaty, csvTyczenia, hiStanowiska, odchylkaZamkniecia, polecenieRoboty, rzednaZeSpadku,
-  widokPunktu, wierszeRaportu, wysokoscInstrumentuM, wysokoscWiazacaZOdczytu,
+  dopiszZeroOdczytu, formatujKilometraz, hiZPol, htmlTyczenia, odczytajSesje, ostatniKilometraz,
+  poWpisieOdczytu, poWpisieRzednej, punktZeSpadku, pustaPara, pustaSesja, rzednaOdsadzki,
+  tekstOdczytuMm, widokRoznicy, wierszeDoWydruku, wysokoscInstrumentuM,
 } from './tyczenieRzednych';
 
 describe('tyczenie po rzędnych', () => {
   it('reper 95,260 m i odczyt 1250 mm dają HI 96,510 m', () => {
     assert.equal(wysokoscInstrumentuM(95.26, 1250), 96.51);
-    const hi = hiStanowiska({ numer: 1, sposob: 'reper', rzedna: '95,260', odczytWstecz: '1250' });
-    assert.equal(hi, 96.51);
-    assert.equal(hiStanowiska({ numer: 1, sposob: 'reper', rzedna: '95.260', odczytWstecz: '1250' }), 96.51);
+    assert.equal(hiZPol('95,260', '1250'), 96.51);
+    assert.equal(hiZPol('95.260', '0923'), 95.26 + 0.923);
   });
 
-  it('odczyt docelowy to (HI − H proj) w milimetrach, bez ujemnej liczby', () => {
+  it('trzy cyfry odczytu dostają zero z przodu', () => {
+    assert.equal(dopiszZeroOdczytu('923'), '0923');
+    assert.equal(dopiszZeroOdczytu('1250'), '1250');
+    assert.equal(dopiszZeroOdczytu('92'), '92');
+    assert.equal(tekstOdczytuMm(923), '0923');
+  });
+
+  it('wpis 10 daje kilometraż 0+010', () => {
+    assert.equal(formatujKilometraz('10'), '0+010');
+    assert.equal(formatujKilometraz('1050'), '1+050');
+    assert.equal(formatujKilometraz('0+010'), '0+010');
+    assert.equal(ostatniKilometraz([{ kilometraz: '' }, { kilometraz: '10' }]), '0+010');
+  });
+
+  it('jedna wpisana wartość uzupełnia drugie okienko i nie nadpisuje własnego wpisu', () => {
     const hi = 96.51;
-    assert.deepEqual(celLaty(hi, 95.26), { rodzaj: 'odczyt', mm: 1250 });
-    const ponad = celLaty(hi, 97);
-    assert.equal(ponad.rodzaj, 'powyzej');
-    if (ponad.rodzaj === 'powyzej') assert.equal(ponad.mm, 490);
+    const zRzednej = poWpisieRzednej(hi, pustaPara(), '95,260');
+    assert.equal(zRzednej.odczyt, '1250');
+    assert.equal(zRzednej.zrodloOdczytu, 'wyliczenie');
+    const wlasny = poWpisieOdczytu(hi, zRzednej, '1230');
+    assert.equal(wlasny.rzedna, '95,260');
+    assert.equal(wlasny.odczyt, '1230');
+    const dalej = poWpisieRzednej(hi, wlasny, '95,200');
+    assert.equal(dalej.odczyt, '1230');
   });
 
-  it('1230 mm na projekcie 95,260 m każe obniżyć o 20 mm', () => {
-    const w = polecenieRoboty(96.51, 95.26, 1230);
-    assert.equal(w.rodzaj, 'wykop');
-    assert.equal(w.tekst, 'WYKOP / OBNIŻYĆ o 20 mm');
-    assert.equal(Math.round(w.hRzeczywistaM * 1000), 95280);
+  it('różnica dwóch własnych wpisów jest w centymetrach', () => {
+    const hi = 96.51;
+    const para = poWpisieOdczytu(hi, poWpisieRzednej(hi, pustaPara(), '95,260'), '1230');
+    const widok = widokRoznicy(hi, para);
+    assert.equal(widok.tekst, 'Wykop 2,0 cm');
+    assert.equal(widok.hZOdczytu, '95,280');
+    const nisko = poWpisieOdczytu(hi, poWpisieRzednej(hi, pustaPara(), '95,260'), '1280');
+    assert.equal(widokRoznicy(hi, nisko).tekst, 'Nasyp 3,0 cm');
+    const poziom = poWpisieOdczytu(hi, poWpisieRzednej(hi, pustaPara(), '95,260'), '1251');
+    assert.equal(widokRoznicy(hi, poziom).tekst, 'W poziomie');
   });
 
-  it('za nisko każe podnieść, a ±2 mm jest w poziomie', () => {
-    assert.equal(polecenieRoboty(96.51, 95.26, 1280).tekst, 'NASYP / PODNIEŚĆ o 30 mm');
-    assert.equal(polecenieRoboty(96.51, 95.26, 1251).tekst, 'W POZIOMIE (0 mm)');
+  it('rzędna nad instrumentem nie dostaje ujemnego odczytu', () => {
+    const para = poWpisieRzednej(96.51, pustaPara(), '97,000');
+    assert.equal(para.odczyt, '');
+    assert.equal(widokRoznicy(96.51, para).powyzejMm, 490);
   });
 
-  it('wpisany odczyt zostaje osobno od celu', () => {
-    const pusty = widokPunktu({ tryb: 'tyczenie', hiM: 96.51, hProj: '95,260', odczyt: '' });
-    assert.equal(pusty.celMm, 1250);
-    assert.equal(pusty.polecenie, null);
-    const wpis = widokPunktu({ tryb: 'tyczenie', hiM: 96.51, hProj: '95,260', odczyt: '1230' });
-    assert.equal(wpis.celMm, 1250);
-    assert.equal(wpis.polecenie?.tekst, 'WYKOP / OBNIŻYĆ o 20 mm');
-  });
-
-  it('pomiar liczy samą rzędną z odczytu', () => {
-    const w = widokPunktu({ tryb: 'pomiar', hiM: 96.51, hProj: '', odczyt: '1480' });
-    assert.equal(w.celMm, null);
-    assert.equal(Math.round((w.hRzeczywistaM ?? 0) * 1000), 95030);
-  });
-
-  it('spadek 2% na 10 m podnosi bazę o 0,200 m', () => {
-    assert.equal(Math.round(rzednaZeSpadku(95.26, 2, '%', 10) * 1000), 95460);
-    assert.equal(Math.round(rzednaZeSpadku(95.26, 5, '‰', 20) * 1000), 95360);
-  });
-
-  it('zamknięcie ±2 mm jest OK, większe jest przekroczone', () => {
-    assert.equal(odchylkaZamkniecia(96.51, 1252, 95.26).status, 'OK');
-    const duza = odchylkaZamkniecia(96.51, 1200, 95.26);
-    assert.equal(duza.status, 'Przekroczona');
-    assert.equal(duza.mm, 50);
-  });
-
-  it('nowe stanowisko bierze wysokość punktu wiążącego i nowy odczyt wstecz', () => {
-    const h = wysokoscWiazacaZOdczytu(96.51, '1480');
-    assert.equal(Math.round((h ?? 0) * 1000), 95030);
-    const hi = hiStanowiska({ numer: 2, sposob: 'wiazacy', rzedna: '95,030', odczytWstecz: '1320' });
-    assert.equal(hi, 96.35);
-  });
-
-  it('raport i CSV pamiętają HI stanowiska punktu', () => {
-    const wiersze = wierszeRaportu({
-      stanowiska: [
-        { id: 's1', numer: 1, sposob: 'reper', rzedna: '95,260', odczytWstecz: '1250' },
-        { id: 's2', numer: 2, sposob: 'wiazacy', rzedna: '95,280', odczytWstecz: '1400' },
-      ],
-      punkty: [
-        { nazwa: 'Oś', notatka: 'oś', tryb: 'tyczenie', stanowiskoId: 's1', hProj: '95,260', odczyt: '1230' },
-        { nazwa: 'Punkt 2', notatka: '', tryb: 'pomiar', stanowiskoId: 's2', hProj: '', odczyt: '1000' },
-      ],
+  it('spadek w dół i w górę liczy rzędną i odczyt nowego punktu', () => {
+    assert.equal(Math.round(rzednaOdsadzki(95.26, 2, 10, 'wyzsza') * 1000), 95460);
+    assert.equal(Math.round(rzednaOdsadzki(95.26, 2, 10, 'nizsza') * 1000), 95060);
+    const punkt = punktZeSpadku({
+      id: 'p2', baza: '95,260', procent: '2', szerokosc: '10', kierunek: 'nizsza', hiM: 96.51, kilometraz: '0+010',
     });
-    assert.equal(wiersze[0].hi, '96,510');
-    assert.equal(wiersze[0].polecenie, 'WYKOP / OBNIŻYĆ o 20 mm');
-    assert.equal(wiersze[1].stanowisko, '#2');
-    assert.equal(wiersze[1].hi, '96,680');
-    assert.match(csvTyczenia(wiersze), /Oś/);
-    assert.match(csvTyczenia(wiersze), /96,510/);
+    assert.equal(punkt?.rzedna, '95,060');
+    assert.equal(punkt?.odczyt, '1450');
+    assert.equal(punkt?.zrodloOdczytu, 'wyliczenie');
+  });
+
+  it('wydruk układa ten sam kilometraż razem i robi przerwę przed następnym', () => {
+    const wiersze = wierszeDoWydruku([
+      { id: '1', opis: 'Oś', kilometraz: '0+020', rzedna: '95,000', odczyt: '1500', zrodloRzednej: 'wpis', zrodloOdczytu: 'wpis' },
+      { id: '2', opis: 'Strona L', kilometraz: '0+010', rzedna: '95,100', odczyt: '1400', zrodloRzednej: 'wpis', zrodloOdczytu: 'wpis' },
+      { id: '3', opis: 'Strona P', kilometraz: '10', rzedna: '95,200', odczyt: '923', zrodloRzednej: 'wpis', zrodloOdczytu: 'wpis' },
+    ]);
+    assert.deepEqual(wiersze.map((w) => w.kilometraz), ['0+010', '0+010', '0+020']);
+    assert.equal(wiersze[0].przerwaPrzed, false);
+    assert.equal(wiersze[1].przerwaPrzed, false);
+    assert.equal(wiersze[2].przerwaPrzed, true);
+    assert.equal(wiersze[1].odczyt, '0923');
+    const html = htmlTyczenia('Poranek', wiersze.map((w, i) => ({
+      id: String(i), opis: w.opis, kilometraz: w.kilometraz, rzedna: w.rzedna, odczyt: w.odczyt, zrodloRzednej: 'wpis' as const, zrodloOdczytu: 'wpis' as const,
+    })), [], 96.51);
+    assert.match(html, /class="przerwa"/);
+    assert.match(html, /96,510 m/);
+  });
+
+  it('sesja wraca z pamięci, a uszkodzony zapis daje pusty ekran', () => {
+    const sesja = pustaSesja();
+    sesja.rzednaRepera = '95,260';
+    sesja.odczytRepera = '1250';
+    sesja.tryb = 'zaawansowany';
+    const zPowrotem = odczytajSesje(JSON.stringify(sesja));
+    assert.equal(zPowrotem.rzednaRepera, '95,260');
+    assert.equal(zPowrotem.tryb, 'zaawansowany');
+    assert.equal(odczytajSesje('nie-json').tryb, 'podstawowy');
   });
 });

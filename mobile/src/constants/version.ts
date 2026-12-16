@@ -2,7 +2,7 @@
 // WERSJA APLIKACJI + lista zmian (changelog)
 // ============================================================
 
-export const WERSJA_APLIKACJI = '1.8.80';
+export const WERSJA_APLIKACJI = '1.8.81';
 
 /** SHA wdrożenia Pages (`EXPO_PUBLIC_MMA_BUILD`) – widać, czy przeglądarka nie trzyma starego JS. */
 export const MMA_WEB_BUILD =
@@ -16,6 +16,17 @@ export interface WpisChangelog {
 }
 
 export const CHANGELOG: WpisChangelog[] = [
+  {
+    wersja: '1.8.81',
+    data: '2026-12-16',
+    tytul: 'Tyczenie: jeden punkt, kilometraż i arkusz',
+    zmiany: [
+      'Klawiatura stoi pod wypełnianym polem. Sesja zostaje po cofnięciu',
+      'Podstawowy liczy jeden punkt: druga wartość uzupełnia się sama, różnica jest w centymetrach',
+      'Zaawansowany ma nazwy, kilometraż 0+000, spadek z jawnym kierunkiem oraz arkusz tyczenia',
+      'Zapisek pod nazwą, PDF i mail. Odczyt z trzech cyfr dostaje zero z przodu: 923 to 0923',
+    ],
+  },
   {
     wersja: '1.8.80',
     data: '2026-12-15',

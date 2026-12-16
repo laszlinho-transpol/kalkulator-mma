@@ -31,6 +31,11 @@ export function useKlawiaturaOtwarta(): boolean {
   return !!useSyncExternalStore(subskrybuj, stan, stan);
 }
 
+/** Nazwa strefy, w której jest teraz otwarte pole. Puste, gdy klawiatura jest schowana. */
+export function useAktywnaStrefa(): string | null {
+  return useSyncExternalStore(subskrybuj, stan, stan)?.strefa ?? null;
+}
+
 /** Strona z formularzem: po otwarciu klawiatury przewija ScrollView do widoku `dane` (mierzonego w tej chwili). */
 export function usePrzewijanieDoDanych() {
   const przewijanie = useRef<ScrollView>(null);
@@ -75,7 +80,7 @@ export function StrefaKlawiatury({ children, nazwa }: { children: React.ReactNod
   return <StrefaKontekst.Provider value={nazwa ?? id}>{children}</StrefaKontekst.Provider>;
 }
 
-export function PoleLiczby({ etykieta, value, onChangeText, placeholder, accessibilityLabel, info, jednostka, onGotowe, autoAktywne }: {
+export function PoleLiczby({ etykieta, value, onChangeText, placeholder, accessibilityLabel, info, jednostka, onGotowe, onAktywacja, autoAktywne }: {
   etykieta?: string;
   value: string;
   onChangeText: (t: string) => void;
@@ -85,15 +90,18 @@ export function PoleLiczby({ etykieta, value, onChangeText, placeholder, accessi
   jednostka?: string;
   /** Wywoływane klawiszem OK (np. „Ustaw cel”). */
   onGotowe?: () => void;
+  /** Tuż przed otwarciem klawiatury, np. żeby rozwinąć kilometraż do edycji. */
+  onAktywacja?: () => void;
   /** Klawiatura otwarta od razu (np. odczyt nowego punktu). */
   autoAktywne?: boolean;
 }) {
   const id = useId();
   const strefa = useContext(StrefaKontekst);
-  const pole = useRef({ wartosc: value, zmien: onChangeText, onGotowe });
-  pole.current = { wartosc: value, zmien: onChangeText, onGotowe };
+  const pole = useRef({ wartosc: value, zmien: onChangeText, onGotowe, onAktywacja });
+  pole.current = { wartosc: value, zmien: onChangeText, onGotowe, onAktywacja };
   const akt = useSyncExternalStore(subskrybuj, stan, stan);
   const aktywuj = () => {
+    pole.current.onAktywacja?.();
     Keyboard.dismiss();
     aktywne = { id, strefa, pole };
     powiadom();

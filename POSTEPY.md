@@ -883,3 +883,17 @@ Zamiast sztywnych punktów A i B jest lista. Start to Punkt 1 i przycisk Dodaj p
 
 Zaawansowany dokłada kalkulator spadku (wynik wstawia się dopiero po stuknięciu), kontrolę zamknięcia ciągu ze statusem OK albo Przekroczona, notatkę oraz Kopiuj raport i Eksportuj CSV.
 
+---
+
+## ETAP 28 – Jeden punkt, kilometraż i arkusz (1.8.81)
+**Data:** 2026-12-16
+**Status:** ✅ UKOŃCZONY
+**Branch:** `cursor/kalkulator-mma-tyczenie-rzednych-0a0b`
+**Wersja aplikacji:** 1.8.81
+
+Ten sam widok „Tyczenie po rzędnych”. Klawiatura stoi bezpośrednio pod polem, które jest uzupełniane. Cofnięcie nie kasuje sesji: po powrocie da się jechać dalej.
+
+Wersja podstawowa to jeden punkt. Reper i odczyt dają wysokość instrumentu. Wpisana rzędna uzupełnia odczyt, wpisany odczyt uzupełnia rzędną. Dwa własne wpisy pokazują różnicę w centymetrach: wykop albo nasyp. Własna liczba zostaje.
+
+Wersja zaawansowana ma wiele punktów. Szybko: oś, strona L, strona P. Lista nazw (krawężnik, obrzeże, opornik, wpust, ściek) otwiera się z „+ Dodaj” i da się ją edytować. Kilometraż jest ptaszkiem, postać 0+000, wpis 10 daje 0+010, a kolejny punkt kopiuje ostatni kilometraż. Spadek też jest ptaszkiem i bez promili: kierunek to rzędna wyższa albo niższa, a nowy punkt dostaje rzędną i odczyt. Arkusz zapisany z góry trzyma kilometraże oraz rzędne osi i krawędzi; po wpisaniu repera odczyty docelowe wypełniają się same. Zapisek ma nazwę, PDF i mail. Trzy cyfry łaty dostają zero z przodu: 923 to 0923.
+

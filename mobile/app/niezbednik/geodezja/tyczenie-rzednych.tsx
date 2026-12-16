@@ -1,229 +1,235 @@
-// Tyczenie po rzędnych: stanowisko z HI, lista punktów, a w trybie zaawansowanym spadek, zamknięcie i raport.
+// Tyczenie po rzędnych: szybki jeden punkt albo lista z kilometrażem, spadkiem i arkuszem.
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import { File, Paths } from 'expo-file-system';
-import * as Clipboard from 'expo-clipboard';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
+import * as MailComposer from 'expo-mail-composer';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
-  AppHeader, Etykieta, Pole, Przycisk, RamkaWyniku, Sekcja, Wiersz, WycinekPola, WycinekWiersz, WycinekWyniku,
-  Zakladki, ZasadaDzialania, useMotyw,
+  AppHeader, Etykieta, Pole, Przycisk, RamkaWyniku, Sekcja, WycinekPola, WycinekWiersz, WycinekWyniku,
+  Wybor, Zakladki, ZasadaDzialania, useMotyw,
 } from '../../../src/components/ui';
-import { KlawiaturaLiczb, PoleLiczby, StrefaKlawiatury, usePrzewijanieDoStref, zamknijKlawiature } from '../../../src/components/geodezja/KlawiaturaLiczb';
-import { fm, liczbaZTekstu } from '../../../src/geodezja/geometria';
+import {
+  KlawiaturaLiczb, PoleLiczby, StrefaKlawiatury, useAktywnaStrefa, usePrzewijanieDoStref, zamknijKlawiature,
+} from '../../../src/components/geodezja/KlawiaturaLiczb';
+import { udostepnijHtmlJakoPdf } from '../../../src/eksport/udostepnijPdf';
+import { fm } from '../../../src/geodezja/geometria';
 import { TYPOGRAFIA } from '../../../src/constants/styl';
 import {
-  csvTyczenia, hiStanowiska, odchylkaZamkniecia, tekstRaportu, widokPunktu, wierszeRaportu,
-  wysokoscWiazacaZOdczytu, type DaneStanowiska,
+  NAZWY_SZYBKIE, dopiszZeroOdczytu, formatujKilometraz, hiZPol, htmlTyczenia, kilometrazDoEdycji,
+  odczytajSesje, odczytajZapiski, ostatniKilometraz, poWpisieOdczytu, poWpisieRzednej, przeliczPoHi,
+  punktZeSpadku, pustaSesja, pustyPunkt, pustyWierszArkusza, tekstTyczenia, widokRoznicy,
+  type ParaPol, type PunktTyczenia, type SesjaTyczenia, type WierszArkusza, type ZapisekTyczenia,
 } from '../../../src/utils/tyczenieRzednych';
 
 const ZASADA = 'geodezja/tyczenie-rzednych';
-const TAGI = ['Oś', 'Krawędź L', 'Wpust', 'Koryto'] as const;
+const KLUCZ_SESJI = '@mma:tyczenie-sesja';
+const KLUCZ_ZAPISKI = '@mma:tyczenie-zapiski';
 
-type TrybWidoku = 'podstawowy' | 'zaawansowany';
-type TrybPunktu = 'tyczenie' | 'pomiar';
-
-interface Stanowisko extends DaneStanowiska {
-  id: string;
-  opis: string;
+function nastepnyLicznik(sesja: SesjaTyczenia, zapiski: ZapisekTyczenia[]): number {
+  const ids = [
+    ...sesja.punkty.map((p) => p.id),
+    ...sesja.arkusz.map((w) => w.id),
+    ...zapiski.map((z) => z.id),
+  ];
+  const numery = ids.map((id) => Number(id.replace(/\D/g, '')) || 0);
+  return Math.max(1, ...numery) + 1;
 }
 
-interface PunktTyczenia {
-  id: string;
-  nazwa: string;
-  tag: string;
-  notatka: string;
-  tryb: TrybPunktu;
-  stanowiskoId: string;
-  hProj: string;
-  odczyt: string;
-  spadBaza: string;
-  spad: string;
-  spadJednostka: '%' | '‰';
-  spadL: string;
-}
-
-function pustyPunkt(id: string, numer: number, stanowiskoId: string): PunktTyczenia {
+function zHi(sesja: SesjaTyczenia): SesjaTyczenia {
+  const hi = hiZPol(sesja.rzednaRepera, sesja.odczytRepera);
   return {
-    id,
-    nazwa: `Punkt ${numer}`,
-    tag: '',
-    notatka: '',
-    tryb: 'tyczenie',
-    stanowiskoId,
-    hProj: '',
-    odczyt: '',
-    spadBaza: '',
-    spad: '',
-    spadJednostka: '%',
-    spadL: '',
+    ...sesja,
+    punkt: przeliczPoHi(hi, sesja.punkt),
+    punkty: sesja.punkty.map((p) => ({ ...p, ...przeliczPoHi(hi, p) })),
+    arkusz: sesja.arkusz.map((w) => ({
+      ...w,
+      os: przeliczPoHi(hi, w.os),
+      lewa: przeliczPoHi(hi, w.lewa),
+      prawa: przeliczPoHi(hi, w.prawa),
+    })),
   };
 }
 
-function nazwaPoTagu(punkt: PunktTyczenia, tag: string): string {
-  if (/^Punkt \d+$/.test(punkt.nazwa) || (TAGI as readonly string[]).includes(punkt.nazwa)) return tag;
-  return punkt.nazwa;
+function zakonczStrefa(sesja: SesjaTyczenia, strefa: string): SesjaTyczenia {
+  if (strefa === 'reper-odczyt') return { ...sesja, odczytRepera: dopiszZeroOdczytu(sesja.odczytRepera) };
+  if (strefa === 'podstawowy-odczyt') {
+    return { ...sesja, punkt: { ...sesja.punkt, odczyt: dopiszZeroOdczytu(sesja.punkt.odczyt) } };
+  }
+  const punkt = /^punkt-(.+)-(odczyt|km)$/.exec(strefa);
+  if (punkt) {
+    const [, id, pole] = punkt;
+    return {
+      ...sesja,
+      punkty: sesja.punkty.map((p) => {
+        if (p.id !== id) return p;
+        if (pole === 'odczyt') return { ...p, odczyt: dopiszZeroOdczytu(p.odczyt) };
+        return { ...p, kilometraz: formatujKilometraz(p.kilometraz) };
+      }),
+    };
+  }
+  const ark = /^arkusz-(.+)-(km|odczyt-os|odczyt-l|odczyt-p)$/.exec(strefa);
+  if (!ark) return sesja;
+  const [, id, pole] = ark;
+  return {
+    ...sesja,
+    arkusz: sesja.arkusz.map((w) => {
+      if (w.id !== id) return w;
+      if (pole === 'km') return { ...w, kilometraz: formatujKilometraz(w.kilometraz) };
+      const klucz = pole === 'odczyt-os' ? 'os' : pole === 'odczyt-l' ? 'lewa' : 'prawa';
+      return { ...w, [klucz]: { ...w[klucz], odczyt: dopiszZeroOdczytu(w[klucz].odczyt) } };
+    }),
+  };
 }
 
 export default function TyczenieRzednychScreen() {
   const theme = useMotyw();
   const insets = useSafeAreaInsets();
   const { przewijanie, widokStrefy } = usePrzewijanieDoStref();
-  const licznik = useRef(2);
-  const numerPunktu = useRef(2);
-  const [trybWidoku, setTrybWidoku] = useState<TrybWidoku>('podstawowy');
-  const [stanowiska, setStanowiska] = useState<Stanowisko[]>([
-    { id: 's1', numer: 1, sposob: 'reper', opis: 'Reper', rzedna: '', odczytWstecz: '' },
-  ]);
-  const [aktualneId, setAktualneId] = useState('s1');
-  const [punkty, setPunkty] = useState<PunktTyczenia[]>([pustyPunkt('p1', 1, 's1')]);
-  const [zmiana, setZmiana] = useState(false);
-  const [sposobZmiany, setSposobZmiany] = useState<'wiazacy' | 'nowy-reper'>('wiazacy');
-  const [wybranyPunktId, setWybranyPunktId] = useState<string | null>(null);
-  const [odczytWPrzod, setOdczytWPrzod] = useState('');
-  const [nowyOdczytWstecz, setNowyOdczytWstecz] = useState('');
-  const [nowaRzedna, setNowaRzedna] = useState('');
-  const [bladZmiany, setBladZmiany] = useState('');
-  const [historiaOtwarta, setHistoriaOtwarta] = useState(false);
-  const [reperKonca, setReperKonca] = useState('');
-  const [odczytKonca, setOdczytKonca] = useState('');
+  const strefa = useAktywnaStrefa();
+  const licznik = useRef(3);
+  const poprzedniaStrefa = useRef<string | null>(null);
+  const [sesja, setSesja] = useState<SesjaTyczenia>(pustaSesja);
+  const [zapiski, setZapiski] = useState<ZapisekTyczenia[]>([]);
+  const [gotowe, setGotowe] = useState(false);
+  const [menedzer, setMenedzer] = useState(false);
+  const [nowaNazwa, setNowaNazwa] = useState('');
+  const [nazwaZapisu, setNazwaZapisu] = useState('');
   const [komunikat, setKomunikat] = useState('');
+  const [bladSpadku, setBladSpadku] = useState('');
 
-  const aktualne = stanowiska.find((s) => s.id === aktualneId) ?? stanowiska[0];
-  const hiAktualne = hiStanowiska(aktualne);
-  const zaawansowany = trybWidoku === 'zaawansowany';
+  useEffect(() => {
+    let zyje = true;
+    Promise.all([AsyncStorage.getItem(KLUCZ_SESJI), AsyncStorage.getItem(KLUCZ_ZAPISKI)]).then(([a, b]) => {
+      if (!zyje) return;
+      const wczytana = odczytajSesje(a);
+      const lista = odczytajZapiski(b);
+      licznik.current = nastepnyLicznik(wczytana, lista);
+      setSesja(wczytana);
+      setZapiski(lista);
+      setGotowe(true);
+    }).catch(() => { if (zyje) setGotowe(true); });
+    return () => { zyje = false; };
+  }, []);
 
-  const hiPoId = useMemo(() => new Map(stanowiska.map((s) => [s.id, hiStanowiska(s)])), [stanowiska]);
+  useEffect(() => {
+    if (gotowe) void AsyncStorage.setItem(KLUCZ_SESJI, JSON.stringify(sesja));
+  }, [sesja, gotowe]);
 
-  const punktyZWysokoscia = punkty.flatMap((p) => {
-    const widok = widokPunktu({ tryb: p.tryb, hiM: hiPoId.get(p.stanowiskoId) ?? null, hProj: p.hProj, odczyt: p.odczyt });
-    return widok.hRzeczywistaM == null ? [] : [{ punkt: p, h: widok.hRzeczywistaM }];
-  });
+  useEffect(() => {
+    if (gotowe) void AsyncStorage.setItem(KLUCZ_ZAPISKI, JSON.stringify(zapiski));
+  }, [zapiski, gotowe]);
 
-  const hZOdczytu = hiAktualne == null ? null : wysokoscWiazacaZOdczytu(hiAktualne, odczytWPrzod);
-  const wybrany = punktyZWysokoscia.find((p) => p.punkt.id === wybranyPunktId) ?? null;
-  const hWiazace = odczytWPrzod.trim() ? hZOdczytu : (wybrany?.h ?? null);
+  useEffect(() => {
+    const byla = poprzedniaStrefa.current;
+    poprzedniaStrefa.current = strefa;
+    if (!byla || byla === strefa) return;
+    setSesja((s) => zakonczStrefa(s, byla));
+  }, [strefa]);
 
-  const zamkniecie = (() => {
-    if (hiAktualne == null || !reperKonca.trim() || !odczytKonca.trim()) return null;
-    const h = liczbaZTekstu(reperKonca);
-    const o = liczbaZTekstu(odczytKonca);
-    if (h == null || o == null) return null;
-    return odchylkaZamkniecia(hiAktualne, o, h);
-  })();
-
-  const zmienStanowisko = (czesc: Partial<Stanowisko>) => {
-    setStanowiska((lista) => lista.map((s) => (s.id === aktualne.id ? { ...s, ...czesc } : s)));
-  };
-
-  const zmienPunkt = (id: string, czesc: Partial<PunktTyczenia>) => {
-    setPunkty((lista) => lista.map((p) => (p.id === id ? { ...p, ...czesc } : p)));
-  };
-
-  const dodajPunkt = (wzor?: PunktTyczenia) => {
-    const numer = numerPunktu.current;
-    numerPunktu.current += 1;
-    const id = `p${licznik.current}`;
+  const hi = hiZPol(sesja.rzednaRepera, sesja.odczytRepera);
+  const nowyId = (prefix: string) => {
+    const id = `${prefix}${licznik.current}`;
     licznik.current += 1;
-    const swiezy = pustyPunkt(id, numer, aktualne.id);
-    if (!wzor) {
-      setPunkty((lista) => [...lista, swiezy]);
+    return id;
+  };
+
+  const ustawReper = (czesc: Partial<Pick<SesjaTyczenia, 'rzednaRepera' | 'odczytRepera'>>) => {
+    setSesja((s) => zHi({ ...s, ...czesc }));
+  };
+
+  const ustawPunktPodstawowy = (para: ParaPol) => setSesja((s) => ({ ...s, punkt: para }));
+
+  const ustawPunkt = (id: string, para: PunktTyczenia) => {
+    setSesja((s) => ({ ...s, punkty: s.punkty.map((p) => (p.id === id ? para : p)) }));
+  };
+
+  const dodajPunkt = () => {
+    setSesja((s) => ({
+      ...s,
+      punkty: [...s.punkty, pustyPunkt(nowyId('p'), s.pokazKilometraz ? ostatniKilometraz(s.punkty) : '')],
+    }));
+  };
+
+  const dodajZeSpadku = () => {
+    const id = nowyId('p');
+    setSesja((s) => {
+      const punkt = punktZeSpadku({
+        id,
+        baza: s.spadBaza,
+        procent: s.spadProcent,
+        szerokosc: s.spadSzerokosc,
+        kierunek: s.spadKierunek,
+        hiM: hiZPol(s.rzednaRepera, s.odczytRepera),
+        kilometraz: s.pokazKilometraz ? ostatniKilometraz(s.punkty) : '',
+      });
+      if (!punkt) return s;
+      return { ...s, punkty: [...s.punkty, punkt] };
+    });
+    setBladSpadku(punktZeSpadku({
+      id, baza: sesja.spadBaza, procent: sesja.spadProcent, szerokosc: sesja.spadSzerokosc,
+      kierunek: sesja.spadKierunek, hiM: hi, kilometraz: '',
+    }) ? '' : 'Wpisz rzędną bazową, spadek w procentach i szerokość.');
+  };
+
+  const zapiszPodNazwa = () => {
+    const nazwa = nazwaZapisu.trim();
+    if (!nazwa) {
+      setKomunikat('Wpisz nazwę zapisku.');
       return;
     }
-    setPunkty((lista) => [...lista, {
-      ...swiezy,
-      tag: wzor.tag,
-      notatka: wzor.notatka,
-      tryb: wzor.tryb,
-      hProj: wzor.hProj,
-      spadBaza: wzor.spadBaza,
-      spad: wzor.spad,
-      spadJednostka: wzor.spadJednostka,
-      spadL: wzor.spadL,
-    }]);
+    const istniejacy = zapiski.find((z) => z.nazwa.toLowerCase() === nazwa.toLowerCase());
+    const id = istniejacy?.id ?? nowyId('z');
+    const wpis: ZapisekTyczenia = { id, nazwa, sesja };
+    setZapiski((lista) => (istniejacy ? lista.map((z) => (z.id === id ? wpis : z)) : [wpis, ...lista]));
+    setKomunikat(`Zapisane: ${nazwa}.`);
   };
 
-  const ustawNoweStanowisko = () => {
-    const numer = aktualne.numer + 1;
-    const id = `s${licznik.current}`;
-    if (sposobZmiany === 'nowy-reper') {
-      const hi = hiStanowiska({ numer, sposob: 'nowy-reper', rzedna: nowaRzedna, odczytWstecz: nowyOdczytWstecz });
-      if (hi == null) {
-        setBladZmiany('Wpisz rzędną nowego repera w metrach i odczyt wstecz w milimetrach.');
-        return;
-      }
-      const nowe: Stanowisko = {
-        id, numer, sposob: 'nowy-reper', opis: 'Nowy reper', rzedna: nowaRzedna, odczytWstecz: nowyOdczytWstecz,
-      };
-      setStanowiska((lista) => [...lista, nowe]);
-    } else {
-      if (hWiazace == null || !nowyOdczytWstecz.trim()) {
-        setBladZmiany('Wybierz pomierzony punkt albo wpisz odczyt w przód, a potem nowy odczyt wstecz.');
-        return;
-      }
-      const rzedna = fm(hWiazace, 3);
-      if (hiStanowiska({ numer, sposob: 'wiazacy', rzedna, odczytWstecz: nowyOdczytWstecz }) == null) {
-        setBladZmiany('Nowy odczyt wstecz musi być liczbą w milimetrach.');
-        return;
-      }
-      const opis = odczytWPrzod.trim() ? 'Z odczytu w przód' : `Z punktu ${wybrany?.punkt.nazwa ?? ''}`.trim();
-      const nowe: Stanowisko = {
-        id, numer, sposob: 'wiazacy', opis, rzedna, odczytWstecz: nowyOdczytWstecz,
-      };
-      setStanowiska((lista) => [...lista, nowe]);
-    }
-    licznik.current += 1;
-    setAktualneId(id);
-    setZmiana(false);
-    setBladZmiany('');
-    setWybranyPunktId(null);
-    setOdczytWPrzod('');
-    setNowyOdczytWstecz('');
-    setNowaRzedna('');
-    setHistoriaOtwarta(true);
+  const otworz = (z: ZapisekTyczenia) => {
+    setSesja(z.sesja);
+    licznik.current = Math.max(licznik.current, nastepnyLicznik(z.sesja, zapiski));
+    setNazwaZapisu(z.nazwa);
+    setKomunikat(`Otwarte: ${z.nazwa}.`);
   };
 
-  const raport = () => {
-    const wiersze = wierszeRaportu({
-      stanowiska,
-      punkty: punkty.map((p) => ({
-        nazwa: p.nazwa, notatka: p.notatka, tryb: p.tryb, stanowiskoId: p.stanowiskoId, hProj: p.hProj, odczyt: p.odczyt,
-      })),
-    });
-    const liniaZamkniecia = zamkniecie ? `${zamkniecie.tekst}` : null;
-    return { wiersze, tekst: tekstRaportu(wiersze, liniaZamkniecia), csv: csvTyczenia(wiersze, liniaZamkniecia) };
-  };
+  const html = () => htmlTyczenia(nazwaZapisu, sesja.punkty, sesja.arkusz, hi);
 
-  const kopiujRaport = async () => {
-    await Clipboard.setStringAsync(raport().tekst);
-    setKomunikat('Raport skopiowany.');
-  };
-
-  const eksportujCsv = async () => {
-    const csv = `\uFEFF${raport().csv}`;
+  const drukuj = async () => {
     try {
-      if (Platform.OS === 'web' && typeof document !== 'undefined') {
-        const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'tyczenie-rzednych.csv';
-        a.click();
-        URL.revokeObjectURL(url);
-        setKomunikat('Plik CSV zapisany.');
-        return;
-      }
-      const doc = new File(Paths.document, 'tyczenie-rzednych.csv');
-      doc.write(csv);
-      await Sharing.shareAsync(doc.uri, { mimeType: 'text/csv', dialogTitle: 'Eksport tyczenia' });
-      setKomunikat('Plik CSV gotowy.');
+      await udostepnijHtmlJakoPdf(html(), 'Tyczenie po rzędnych');
+      setKomunikat('Tabela gotowa do druku.');
     } catch (e) {
-      setKomunikat(e instanceof Error ? e.message : 'Nie udało się zapisać CSV.');
+      setKomunikat(e instanceof Error ? e.message : 'Nie udało się przygotować PDF.');
     }
   };
 
-  const etykietaRzednej = aktualne.sposob === 'wiazacy' ? 'Rzędna punktu wiążącego' : 'Rzędna repera';
+  const wyslij = async () => {
+    const temat = nazwaZapisu.trim() ? `Tyczenie ${nazwaZapisu.trim()}` : 'Tyczenie po rzędnych';
+    const tresc = tekstTyczenia(nazwaZapisu.trim(), sesja.punkty, hi);
+    try {
+      if (Platform.OS === 'web') {
+        if (typeof document !== 'undefined') {
+          const a = document.createElement('a');
+          a.href = `mailto:?subject=${encodeURIComponent(temat)}&body=${encodeURIComponent(tresc)}`;
+          a.click();
+        }
+        setKomunikat('Otwarta wiadomość z tabelą.');
+        return;
+      }
+      const { uri } = await Print.printToFileAsync({ html: html() });
+      if (await MailComposer.isAvailableAsync()) {
+        await MailComposer.composeAsync({ subject: temat, body: tresc, attachments: [uri] });
+      } else {
+        await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: 'Tyczenie po rzędnych' });
+      }
+      setKomunikat('Wiadomość przygotowana.');
+    } catch (e) {
+      setKomunikat(e instanceof Error ? e.message : 'Nie udało się otworzyć wiadomości.');
+    }
+  };
 
   return (
     <View style={[styles.ekran, { backgroundColor: theme.colors.background }]}>
@@ -233,429 +239,417 @@ export default function TyczenieRzednychScreen() {
         lewy={{ tekst: '‹ Wstecz', onPress: () => router.back() }}
         zasada={ZASADA}
       />
-      <ScrollView ref={przewijanie} contentContainerStyle={[styles.tresc, { paddingBottom: insets.bottom + 16 }]} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={przewijanie} contentContainerStyle={[styles.tresc, { paddingBottom: insets.bottom + 24 }]} keyboardShouldPersistTaps="handled">
         <ZasadaDzialania
           klucz={ZASADA}
           slajdy={[
             {
-              tytul: 'Stanowisko i HI',
+              tytul: 'Reper i jeden punkt',
               rysunek: <WycinekWyniku etykieta="Wysokość instrumentu" wartosc="96,510 m" />,
-              opis: 'Rzędna repera w metrach i odczyt wstecz w milimetrach dają wysokość instrumentu. **HI = rzędna + odczyt / 1000**. Przykład: 95,260 m i 1250 mm to **96,510 m**.',
+              opis: 'Wersja **podstawowa** liczy jeden punkt. Rzędna repera i odczyt wstecz dają HI. Wpisz rzędną albo odczyt — drugie okienko uzupełnia się samo.',
             },
             {
-              tytul: 'Punkty',
+              tytul: 'Różnica w centymetrach',
+              rysunek: <WycinekWyniku etykieta="Różnica" wartosc="Wykop 2,0 cm" />,
+              opis: 'Gdy sam wpiszesz rzędną i odczyt, widać różnicę w centymetrach: **Wykop** albo **Nasyp**. Trzy cyfry łaty dostają zero z przodu: 923 to **0923**.',
+            },
+            {
+              tytul: 'Nazwy i kilometraż',
               rysunek: (
                 <WycinekWiersz>
-                  <WycinekPola etykieta="H projektowana" wartosc="95,260" jednostka="m" aktywne />
-                  <WycinekPola etykieta="Odczyt" wartosc="" jednostka="mm" />
+                  <WycinekPola etykieta="Kilometraż" wartosc="0+010" />
+                  <WycinekPola etykieta="Opis" wartosc="Oś" aktywne />
                 </WycinekWiersz>
               ),
-              opis: 'Zaczynasz od **Punkt 1**. **Dodaj punkt** dokłada kolejny, **Duplikuj** kopiuje rzędną i ustawienia, bez odczytu. Puste okienko odczytu pokazuje cel. Wpisanej liczby kalkulator nie nadpisuje.',
+              opis: '**Zaawansowany** ma wiele punktów. Szybko: Oś, Strona L, Strona P. Dalej lista nazw i **+ Dodaj**. Kilometraż włączasz ptaszkiem. Wpis 10 daje **0+010**. Kolejny punkt bierze ten sam kilometraż.',
             },
             {
-              tytul: 'Wykop albo nasyp',
-              rysunek: <WycinekWyniku etykieta="Polecenie" wartosc="WYKOP / OBNIŻYĆ" />,
-              opis: 'Po rzeczywistym odczycie: za wysoko **WYKOP / OBNIŻYĆ**, za nisko **NASYP / PODNIEŚĆ**, w tolerancji ±2 mm **W POZIOMIE**. Gdy projekt jest nad instrumentem, nie pokazujemy ujemnej łaty — jest ostrzeżenie, żeby przestawić niwelator.',
-            },
-            {
-              tytul: 'Nowe stanowisko',
-              rysunek: <WycinekWyniku etykieta="Stanowiska" wartosc="#1 → #2" />,
-              opis: '**Zmiana stanowiska** bierze punkt wiążący albo nowy reper i nowy odczyt wstecz. Stare punkty zostają przy HI swojego stanowiska. **Zaawansowany** dodaje spadek, zamknięcie ciągu, notatkę oraz **Kopiuj raport** i **Eksportuj CSV**.',
+              tytul: 'Spadek i arkusz',
+              rysunek: <WycinekWyniku etykieta="Odsadzka" wartosc="rzędna niższa" />,
+              opis: 'Spadek włączasz ptaszkiem. Kierunek jest jawny: **rzędna wyższa** albo **niższa**. Arkusz zapisujesz z góry. Po wpisaniu repera odczyty docelowe wypełniają się same. Zapisek zostaje po cofnięciu.',
             },
           ]}
         />
 
         <Zakladki
           theme={theme}
-          aktywna={trybWidoku}
-          onZmien={setTrybWidoku}
+          aktywna={sesja.tryb}
+          onZmien={(tryb) => setSesja((s) => ({ ...s, tryb }))}
           zakladki={[['podstawowy', 'Podstawowy'], ['zaawansowany', 'Zaawansowany']]}
         />
 
-        <View ref={widokStrefy('stanowisko')}>
-          <StrefaKlawiatury nazwa="stanowisko">
-            <Sekcja
-              tytul="Reper / stanowisko"
-              info="HI = rzędna repera + odczyt wstecz w mm / 1000. Nowe punkty biorą HI tego stanowiska. Stare zostają przy swoim."
-            >
-              <Text style={[TYPOGRAFIA.duza, { color: theme.colors.text }]}>Stanowisko #{aktualne.numer}</Text>
-              <Text style={{ color: theme.colors.textSecondary, fontWeight: '700' }}>{aktualne.opis}</Text>
-              <Wiersz>
-                <PoleLiczby
-                  etykieta={etykietaRzednej}
-                  value={aktualne.rzedna}
-                  onChangeText={(rzedna) => zmienStanowisko({ rzedna })}
-                  jednostka="m"
-                  accessibilityLabel={`${etykietaRzednej} [m]`}
-                />
-                <PoleLiczby
-                  etykieta="Odczyt wstecz"
-                  value={aktualne.odczytWstecz}
-                  onChangeText={(odczytWstecz) => zmienStanowisko({ odczytWstecz })}
-                  jednostka="mm"
-                  accessibilityLabel="Odczyt wstecz [mm]"
-                />
-              </Wiersz>
-              {hiAktualne != null ? (
-                <RamkaWyniku
-                  etykieta="Wysokość instrumentu"
-                  wartosc={`${fm(hiAktualne, 3)} m`}
-                  accessibilityLabel={`Wysokość instrumentu stanowiska ${fm(hiAktualne, 3)} m`}
-                />
-              ) : (
-                <Text style={{ color: theme.colors.textSecondary, fontWeight: '700' }}>
-                  Wpisz rzędną i odczyt wstecz, żeby policzyć HI.
-                </Text>
-              )}
-              <Przycisk
-                tekst="Zmiana stanowiska"
-                wariant={zmiana ? 'drugi' : 'glowny'}
-                onPress={() => { setZmiana((v) => !v); setBladZmiany(''); }}
-                accessibilityLabel="Zmiana stanowiska"
+        <Sekcja tytul="Reper" info="HI = rzędna repera + odczyt wstecz w mm / 1000. Klawiatura siedzi pod polem, które właśnie uzupełniasz.">
+          <BlokLiczb strefa="reper-rzedna" widokStrefy={widokStrefy}>
+            <PoleLiczby
+              etykieta="Rzędna repera"
+              value={sesja.rzednaRepera}
+              onChangeText={(rzednaRepera) => ustawReper({ rzednaRepera })}
+              jednostka="m"
+              accessibilityLabel="Rzędna repera [m]"
+            />
+          </BlokLiczb>
+          <BlokLiczb strefa="reper-odczyt" widokStrefy={widokStrefy}>
+            <PoleLiczby
+              etykieta="Odczyt wstecz"
+              value={sesja.odczytRepera}
+              onChangeText={(odczytRepera) => ustawReper({ odczytRepera })}
+              jednostka="mm"
+              accessibilityLabel="Odczyt wstecz [mm]"
+            />
+          </BlokLiczb>
+          {hi != null ? (
+            <RamkaWyniku
+              etykieta="Wysokość instrumentu"
+              wartosc={`${fm(hi, 3)} m`}
+              accessibilityLabel={`Wysokość instrumentu ${fm(hi, 3)} m`}
+            />
+          ) : (
+            <Text style={{ color: theme.colors.textSecondary, fontWeight: '700' }}>
+              Wpisz rzędną i odczyt wstecz, żeby policzyć HI.
+            </Text>
+          )}
+        </Sekcja>
+
+        {sesja.tryb === 'podstawowy' ? (
+          <Sekcja tytul="Punkt" info="Jedno z okienek uzupełnia drugie. Dwa własne wpisy pokazują różnicę w centymetrach. C czyści tylko aktywne pole.">
+            <BlokLiczb strefa="podstawowy-rzedna" widokStrefy={widokStrefy}>
+              <PoleLiczby
+                etykieta="Rzędna"
+                value={sesja.punkt.rzedna}
+                onChangeText={(rzedna) => ustawPunktPodstawowy(poWpisieRzednej(hi, sesja.punkt, rzedna))}
+                jednostka="m"
+                accessibilityLabel="Rzędna punktu [m]"
               />
-              {zmiana ? (
+            </BlokLiczb>
+            <BlokLiczb strefa="podstawowy-odczyt" widokStrefy={widokStrefy}>
+              <PoleLiczby
+                etykieta="Odczyt"
+                value={sesja.punkt.odczyt}
+                onChangeText={(odczyt) => ustawPunktPodstawowy(poWpisieOdczytu(hi, sesja.punkt, odczyt))}
+                jednostka="mm"
+                accessibilityLabel="Odczyt punktu [mm]"
+              />
+            </BlokLiczb>
+            <WynikPary hi={hi} para={sesja.punkt} />
+          </Sekcja>
+        ) : (
+          <>
+            <Sekcja tytul="Nazwy" info="Szybki wybór jest przy punkcie. Tu edytujesz listę: krawężnik, obrzeże, wpust i własne nazwy.">
+              <Przycisk
+                tekst={menedzer ? 'Schowaj listę nazw' : '+ Dodaj'}
+                wariant="drugi"
+                onPress={() => setMenedzer((v) => !v)}
+                accessibilityLabel="Dodaj nazwę"
+              />
+              {menedzer ? (
                 <View style={[styles.panel, { borderColor: theme.colors.border, backgroundColor: theme.colors.background }]}>
-                  <Text style={[TYPOGRAFIA.duza, { color: theme.colors.text }]}>Stanowisko #{aktualne.numer + 1}</Text>
-                  <Przycisk
-                    tekst="Z punktu wiążącego"
-                    wariant={sposobZmiany === 'wiazacy' ? 'glowny' : 'drugi'}
-                    onPress={() => setSposobZmiany('wiazacy')}
-                  />
-                  <Przycisk
-                    tekst="Z nowego repera"
-                    wariant={sposobZmiany === 'nowy-reper' ? 'glowny' : 'drugi'}
-                    onPress={() => setSposobZmiany('nowy-reper')}
-                  />
-                  {sposobZmiany === 'wiazacy' ? (
-                    <>
-                      <Etykieta tekst="Wcześniej pomierzony punkt" />
-                      {punktyZWysokoscia.length === 0 ? (
-                        <Text style={{ color: theme.colors.textSecondary, fontWeight: '700' }}>
-                          Nie ma jeszcze punktu z odczytem. Wpisz ostatni odczyt w przód.
-                        </Text>
-                      ) : (
-                        <View style={styles.tagi}>
-                          {punktyZWysokoscia.map(({ punkt, h }) => (
-                            <Przycisk
-                              key={punkt.id}
-                              maly
-                              tekst={`${punkt.nazwa} ${fm(h, 3)}`}
-                              wariant={wybranyPunktId === punkt.id && !odczytWPrzod.trim() ? 'glowny' : 'drugi'}
-                              onPress={() => { setWybranyPunktId(punkt.id); setOdczytWPrzod(''); }}
-                              accessibilityLabel={`Punkt wiążący ${punkt.nazwa}`}
-                            />
-                          ))}
-                        </View>
-                      )}
-                      <PoleLiczby
-                        etykieta="Ostatni odczyt w przód"
-                        value={odczytWPrzod}
-                        onChangeText={setOdczytWPrzod}
-                        jednostka="mm"
-                        info="Gdy pole jest wypełnione, wysokość punktu wiążącego liczy się z bieżącego HI, a nie z wybranej karty."
-                        accessibilityLabel="Ostatni odczyt w przód [mm]"
+                  {sesja.nazwy.map((nazwa, indeks) => (
+                    <View key={indeks} style={styles.rzad}>
+                      <View style={styles.polowa}>
+                        <Pole
+                          value={nazwa}
+                          onChangeText={(tekst) => setSesja((s) => {
+                            const stare = s.nazwy[indeks];
+                            return {
+                              ...s,
+                              nazwy: s.nazwy.map((n, i) => (i === indeks ? tekst : n)),
+                              punkty: s.punkty.map((p) => (p.opis === stare ? { ...p, opis: tekst } : p)),
+                            };
+                          })}
+                          onFocus={zamknijKlawiature}
+                          accessibilityLabel={`Nazwa na liście ${nazwa}`}
+                        />
+                      </View>
+                      <Przycisk
+                        tekst="Usuń"
+                        wariant="niebezpieczny"
+                        onPress={() => setSesja((s) => ({ ...s, nazwy: s.nazwy.filter((_, i) => i !== indeks) }))}
+                        accessibilityLabel={`Usuń nazwę ${nazwa}`}
                       />
-                      {hWiazace != null ? (
-                        <Text style={{ color: theme.colors.text, fontWeight: '800' }}>
-                          Punkt wiążący: {fm(hWiazace, 3)} m
-                        </Text>
-                      ) : null}
-                    </>
-                  ) : (
-                    <PoleLiczby
-                      etykieta="Nowa rzędna repera"
-                      value={nowaRzedna}
-                      onChangeText={setNowaRzedna}
-                      jednostka="m"
-                      accessibilityLabel="Nowa rzędna repera [m]"
-                    />
-                  )}
-                  <PoleLiczby
-                    etykieta="Nowy odczyt wstecz"
-                    value={nowyOdczytWstecz}
-                    onChangeText={setNowyOdczytWstecz}
-                    jednostka="mm"
-                    accessibilityLabel="Nowy odczyt wstecz [mm]"
+                    </View>
+                  ))}
+                  <Pole
+                    etykieta="Nowa nazwa"
+                    value={nowaNazwa}
+                    onChangeText={setNowaNazwa}
+                    onFocus={zamknijKlawiature}
+                    accessibilityLabel="Nowa nazwa"
                   />
-                  {bladZmiany ? (
-                    <Text style={{ color: theme.colors.danger, fontWeight: '800' }}>{bladZmiany}</Text>
-                  ) : null}
-                  <Przycisk tekst={`Ustaw stanowisko #${aktualne.numer + 1}`} onPress={ustawNoweStanowisko} />
-                  <Przycisk tekst="Anuluj" wariant="tekst" onPress={() => { setZmiana(false); setBladZmiany(''); }} />
+                  <Przycisk
+                    tekst="Dodaj nazwę"
+                    onPress={() => {
+                      const nazwa = nowaNazwa.trim();
+                      if (!nazwa) return;
+                      setSesja((s) => ({ ...s, nazwy: s.nazwy.includes(nazwa) ? s.nazwy : [...s.nazwy, nazwa] }));
+                      setNowaNazwa('');
+                    }}
+                  />
                 </View>
               ) : null}
-              {stanowiska.length > 1 ? (
-                <Przycisk
-                  tekst={historiaOtwarta ? 'Schowaj historię stanowisk' : 'Historia stanowisk'}
-                  wariant="drugi"
-                  onPress={() => setHistoriaOtwarta((v) => !v)}
-                />
-              ) : null}
-              {historiaOtwarta ? (
-                <Text accessibilityLabel="Historia stanowisk" style={{ color: theme.colors.text, fontWeight: '800' }}>
-                  {stanowiska.map((s, i) => {
-                    const hi = hiPoId.get(s.id);
-                    const hiTekst = hi == null ? 'bez HI' : `${fm(hi, 3)} m`;
-                    return `${i ? ' → ' : ''}#${s.numer} ${hiTekst}`;
-                  }).join('')}
-                </Text>
-              ) : null}
-              <KlawiaturaLiczb />
             </Sekcja>
-          </StrefaKlawiatury>
-        </View>
 
-        {punkty.map((punkt) => (
-          <View key={punkt.id} ref={widokStrefy(punkt.id)}>
-            <KartaPunktu
-              punkt={punkt}
-              hiM={hiPoId.get(punkt.stanowiskoId) ?? null}
-              numerStanowiska={stanowiska.find((s) => s.id === punkt.stanowiskoId)?.numer ?? aktualne.numer}
-              zaawansowany={zaawansowany}
-              moznaUsunac={punkty.length > 1}
-              onZmien={(czesc) => zmienPunkt(punkt.id, czesc)}
-              onDuplikuj={() => dodajPunkt(punkt)}
-              onUsun={() => setPunkty((lista) => lista.filter((p) => p.id !== punkt.id))}
+            <Wybor
+              zaznaczony={sesja.pokazKilometraz}
+              etykieta={sesja.pokazKilometraz ? '☑ Kilometraż' : '☐ Kilometraż'}
+              accessibilityLabel="Kilometraż"
+              onPress={() => setSesja((s) => ({ ...s, pokazKilometraz: !s.pokazKilometraz }))}
             />
-          </View>
-        ))}
 
-        <Przycisk tekst="Dodaj punkt" ikona="plus" onPress={() => dodajPunkt()} accessibilityLabel="Dodaj punkt" />
+            {sesja.punkty.map((punkt) => (
+              <KartaPunktu
+                key={punkt.id}
+                punkt={punkt}
+                hi={hi}
+                pokazKilometraz={sesja.pokazKilometraz}
+                nazwy={sesja.nazwy}
+                moznaUsunac={sesja.punkty.length > 1}
+                widokStrefy={widokStrefy}
+                onZmien={(para) => ustawPunkt(punkt.id, para)}
+                onUsun={() => setSesja((s) => ({ ...s, punkty: s.punkty.filter((p) => p.id !== punkt.id) }))}
+                onDodajNazwe={() => setMenedzer(true)}
+              />
+            ))}
+            <Przycisk tekst="Dodaj punkt" ikona="plus" onPress={dodajPunkt} accessibilityLabel="Dodaj punkt" />
 
-        {zaawansowany ? (
-          <View ref={widokStrefy('zamkniecie')}>
-            <StrefaKlawiatury nazwa="zamkniecie">
-              <Sekcja
-                tytul="Zamknięcie ciągu"
-                info="Odchyłka to różnica rzędnej z ostatniego odczytu i repera końcowego. Do ±2 mm status to OK."
-              >
-                <Wiersz>
-                  <PoleLiczby
-                    etykieta="Reper końcowy"
-                    value={reperKonca}
-                    onChangeText={setReperKonca}
-                    jednostka="m"
-                    accessibilityLabel="Reper końcowy [m]"
-                  />
-                  <PoleLiczby
-                    etykieta="Odczyt końcowy"
-                    value={odczytKonca}
-                    onChangeText={setOdczytKonca}
-                    jednostka="mm"
-                    accessibilityLabel="Odczyt końcowy [mm]"
-                  />
-                </Wiersz>
-                {zamkniecie ? (
-                  <RamkaWyniku
-                    etykieta="Odchyłka zamknięcia"
-                    wartosc={zamkniecie.tekst}
-                    kolor={zamkniecie.status === 'OK' ? theme.colors.success : theme.colors.danger}
-                    accessibilityLabel={`Odchyłka zamknięcia ${zamkniecie.tekst}`}
-                  />
-                ) : (
-                  <Text style={{ color: theme.colors.textSecondary, fontWeight: '700' }}>
-                    Opcjonalnie. Wpisz reper końcowy i odczyt końcowy.
-                  </Text>
-                )}
-                <KlawiaturaLiczb />
+            <Wybor
+              zaznaczony={sesja.spadekWlaczony}
+              etykieta={sesja.spadekWlaczony ? '☑ Spadek' : '☐ Spadek'}
+              accessibilityLabel="Spadek"
+              onPress={() => setSesja((s) => ({ ...s, spadekWlaczony: !s.spadekWlaczony }))}
+            />
+            {sesja.spadekWlaczony ? (
+              <Sekcja tytul="Spadek" info="Procent i szerokość odsadzki. Kierunek wybierasz przyciskiem: rzędna wyższa albo niższa. Nowy punkt dostaje rzędną i odczyt.">
+                <BlokLiczb strefa="spad-baza" widokStrefy={widokStrefy}>
+                  <PoleLiczby etykieta="Rzędna bazowa" value={sesja.spadBaza} onChangeText={(spadBaza) => setSesja((s) => ({ ...s, spadBaza }))} jednostka="m" accessibilityLabel="Rzędna bazowa [m]" />
+                </BlokLiczb>
+                <BlokLiczb strefa="spad-procent" widokStrefy={widokStrefy}>
+                  <PoleLiczby etykieta="Spadek" value={sesja.spadProcent} onChangeText={(spadProcent) => setSesja((s) => ({ ...s, spadProcent }))} jednostka="%" accessibilityLabel="Spadek procent" />
+                </BlokLiczb>
+                <BlokLiczb strefa="spad-szerokosc" widokStrefy={widokStrefy}>
+                  <PoleLiczby etykieta="Szerokość odsadzki" value={sesja.spadSzerokosc} onChangeText={(spadSzerokosc) => setSesja((s) => ({ ...s, spadSzerokosc }))} jednostka="m" accessibilityLabel="Szerokość odsadzki [m]" />
+                </BlokLiczb>
+                <View style={styles.rzad}>
+                  <Przycisk tekst="Rzędna wyższa" wariant={sesja.spadKierunek === 'wyzsza' ? 'glowny' : 'drugi'} onPress={() => setSesja((s) => ({ ...s, spadKierunek: 'wyzsza' }))} style={styles.polowa} accessibilityLabel="Rzędna wyższa" />
+                  <Przycisk tekst="Rzędna niższa" wariant={sesja.spadKierunek === 'nizsza' ? 'glowny' : 'drugi'} onPress={() => setSesja((s) => ({ ...s, spadKierunek: 'nizsza' }))} style={styles.polowa} accessibilityLabel="Rzędna niższa" />
+                </View>
+                {bladSpadku ? <Text style={{ color: theme.colors.danger, fontWeight: '800' }}>{bladSpadku}</Text> : null}
+                <Przycisk tekst="Dodaj punkt ze spadku" onPress={dodajZeSpadku} accessibilityLabel="Dodaj punkt ze spadku" />
               </Sekcja>
-            </StrefaKlawiatury>
-          </View>
-        ) : null}
+            ) : null}
 
-        {zaawansowany ? (
-          <Sekcja tytul="Raport" info="Stanowiska, punkty i odchyłki. Kopiowanie nie zamyka ekranu.">
-            <Przycisk tekst="Kopiuj raport" ikona="kopiuj" onPress={kopiujRaport} accessibilityLabel="Kopiuj raport" />
-            <Przycisk tekst="Eksportuj CSV" ikona="udostepnij" wariant="drugi" onPress={eksportujCsv} accessibilityLabel="Eksportuj CSV" />
-            {komunikat ? <Text style={{ color: theme.colors.success, fontWeight: '800' }}>{komunikat}</Text> : null}
-          </Sekcja>
-        ) : null}
+            <Sekcja tytul="Arkusz tyczenia" info="Kilometraże i rzędne osi oraz krawędzi zapisane z góry. Po wpisaniu repera odczyty docelowe wypełniają się same.">
+              {sesja.arkusz.map((wiersz) => (
+                <ArkuszWiersz
+                  key={wiersz.id}
+                  wiersz={wiersz}
+                  hi={hi}
+                  moznaUsunac={sesja.arkusz.length > 1}
+                  widokStrefy={widokStrefy}
+                  onZmien={(w) => setSesja((s) => ({ ...s, arkusz: s.arkusz.map((x) => (x.id === w.id ? w : x)) }))}
+                  onUsun={() => setSesja((s) => ({ ...s, arkusz: s.arkusz.filter((x) => x.id !== wiersz.id) }))}
+                />
+              ))}
+              <Przycisk
+                tekst="Dodaj kilometraż"
+                wariant="drugi"
+                ikona="plus"
+                onPress={() => setSesja((s) => {
+                  const km = ostatniKilometraz(s.arkusz);
+                  return { ...s, arkusz: [...s.arkusz, { ...pustyWierszArkusza(nowyId('a')), kilometraz: km }] };
+                })}
+                accessibilityLabel="Dodaj kilometraż arkusza"
+              />
+            </Sekcja>
+
+            <Sekcja tytul="Zapiski" info="Zapis pod nazwą zostaje w telefonie. PDF to tabela do druku, mail zabiera tę samą tabelę.">
+              <Pole
+                etykieta="Nazwa zapisku"
+                value={nazwaZapisu}
+                onChangeText={setNazwaZapisu}
+                onFocus={zamknijKlawiature}
+                accessibilityLabel="Nazwa zapisku"
+              />
+              <Przycisk tekst="Zapisz" onPress={zapiszPodNazwa} accessibilityLabel="Zapisz zapisek" />
+              <Przycisk tekst="PDF" wariant="drugi" onPress={drukuj} accessibilityLabel="Przygotuj PDF" />
+              <Przycisk tekst="Wyślij mailem" wariant="drugi" ikona="udostepnij" onPress={wyslij} accessibilityLabel="Wyślij mailem" />
+              {komunikat ? <Text style={{ color: theme.colors.success, fontWeight: '800' }}>{komunikat}</Text> : null}
+              {zapiski.map((z) => (
+                <View key={z.id} style={styles.rzad}>
+                  <Przycisk tekst={z.nazwa} wariant="drugi" onPress={() => otworz(z)} style={styles.polowa} accessibilityLabel={`Otwórz ${z.nazwa}`} />
+                  <Przycisk tekst="Usuń" wariant="niebezpieczny" onPress={() => setZapiski((lista) => lista.filter((x) => x.id !== z.id))} accessibilityLabel={`Usuń zapisek ${z.nazwa}`} />
+                </View>
+              ))}
+            </Sekcja>
+          </>
+        )}
       </ScrollView>
     </View>
   );
 }
 
+function BlokLiczb({ strefa, widokStrefy, children }: {
+  strefa: string;
+  widokStrefy: (nazwa: string) => (v: View | null) => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <View ref={widokStrefy(strefa)}>
+      <StrefaKlawiatury nazwa={strefa}>
+        {children}
+        <KlawiaturaLiczb />
+      </StrefaKlawiatury>
+    </View>
+  );
+}
+
+function WynikPary({ hi, para }: { hi: number | null; para: ParaPol }) {
+  const theme = useMotyw();
+  const widok = widokRoznicy(hi, para);
+  const kolor = widok.tekst === 'W poziomie' ? theme.colors.success : theme.colors.danger;
+  return (
+    <View style={{ gap: 4 }}>
+      {widok.powyzejMm != null && para.zrodloOdczytu !== 'wpis' ? (
+        <Text accessibilityLabel={`Rzędna powyżej linii celowania instrumentu o ${widok.powyzejMm} mm`} style={{ color: theme.colors.danger, fontWeight: '800', fontSize: 16 }}>
+          Rzędna powyżej linii celowania instrumentu o {widok.powyzejMm} mm – przestaw niwelator wyżej lub użyj łaty odwróconej
+        </Text>
+      ) : null}
+      {widok.tekst ? (
+        <Text accessibilityLabel={widok.tekst} style={{ color: kolor, fontWeight: '800', fontSize: 22 }}>{widok.tekst}</Text>
+      ) : null}
+      {widok.hZOdczytu && para.zrodloRzednej === 'wpis' && para.zrodloOdczytu === 'wpis' ? (
+        <Text style={{ color: theme.colors.text, fontWeight: '700' }}>Z odczytu {widok.hZOdczytu} m</Text>
+      ) : null}
+    </View>
+  );
+}
+
 function KartaPunktu({
-  punkt, hiM, numerStanowiska, zaawansowany, moznaUsunac, onZmien, onDuplikuj, onUsun,
+  punkt, hi, pokazKilometraz, nazwy, moznaUsunac, widokStrefy, onZmien, onUsun, onDodajNazwe,
 }: {
   punkt: PunktTyczenia;
-  hiM: number | null;
-  numerStanowiska: number;
-  zaawansowany: boolean;
+  hi: number | null;
+  pokazKilometraz: boolean;
+  nazwy: string[];
   moznaUsunac: boolean;
-  onZmien: (czesc: Partial<PunktTyczenia>) => void;
-  onDuplikuj: () => void;
+  widokStrefy: (nazwa: string) => (v: View | null) => void;
+  onZmien: (punkt: PunktTyczenia) => void;
+  onUsun: () => void;
+  onDodajNazwe: () => void;
+}) {
+  const theme = useMotyw();
+  const ustawOpis = (opis: string) => onZmien({ ...punkt, opis });
+  return (
+    <Sekcja tytul={punkt.opis || 'Punkt'} info="Opis bierzesz z przycisku albo z listy. Odczyt i rzędna uzupełniają się nawzajem, dopóki sam nie wpiszesz obu.">
+      <View style={styles.tagi}>
+        {NAZWY_SZYBKIE.map((nazwa) => (
+          <Przycisk key={nazwa} maly tekst={nazwa} wariant={punkt.opis === nazwa ? 'glowny' : 'drugi'} onPress={() => ustawOpis(nazwa)} accessibilityLabel={`Opis ${nazwa}`} />
+        ))}
+      </View>
+      <View style={styles.tagi}>
+        {nazwy.map((nazwa) => (
+          <Przycisk key={nazwa} maly tekst={nazwa} wariant={punkt.opis === nazwa ? 'glowny' : 'drugi'} onPress={() => ustawOpis(nazwa)} accessibilityLabel={`Opis ${nazwa}`} />
+        ))}
+        <Przycisk maly tekst="+ Dodaj" wariant="drugi" onPress={onDodajNazwe} accessibilityLabel="Dodaj nazwę z listy" />
+      </View>
+      {pokazKilometraz ? (
+        <BlokLiczb strefa={`punkt-${punkt.id}-km`} widokStrefy={widokStrefy}>
+          <PoleLiczby
+            etykieta="Kilometraż"
+            value={punkt.kilometraz}
+            onChangeText={(kilometraz) => onZmien({ ...punkt, kilometraz })}
+            onAktywacja={() => onZmien({ ...punkt, kilometraz: kilometrazDoEdycji(punkt.kilometraz) })}
+            info="Wpis metrów. 10 staje się 0+010."
+            accessibilityLabel={`Kilometraż ${punkt.opis || punkt.id}`}
+          />
+          {formatujKilometraz(punkt.kilometraz) && formatujKilometraz(punkt.kilometraz) !== punkt.kilometraz ? (
+            <Text style={[TYPOGRAFIA.duza, { color: theme.colors.text }]}>{formatujKilometraz(punkt.kilometraz)}</Text>
+          ) : null}
+        </BlokLiczb>
+      ) : null}
+      <BlokLiczb strefa={`punkt-${punkt.id}-rzedna`} widokStrefy={widokStrefy}>
+        <PoleLiczby
+          etykieta="Rzędna"
+          value={punkt.rzedna}
+          onChangeText={(rzedna) => onZmien({ ...punkt, ...poWpisieRzednej(hi, punkt, rzedna) })}
+          jednostka="m"
+          accessibilityLabel={`Rzędna ${punkt.opis || punkt.id}`}
+        />
+      </BlokLiczb>
+      <BlokLiczb strefa={`punkt-${punkt.id}-odczyt`} widokStrefy={widokStrefy}>
+        <PoleLiczby
+          etykieta="Odczyt"
+          value={punkt.odczyt}
+          onChangeText={(odczyt) => onZmien({ ...punkt, ...poWpisieOdczytu(hi, punkt, odczyt) })}
+          jednostka="mm"
+          accessibilityLabel={`Odczyt ${punkt.opis || punkt.id}`}
+        />
+      </BlokLiczb>
+      <WynikPary hi={hi} para={punkt} />
+      {moznaUsunac ? (
+        <Przycisk tekst="Usuń" wariant="niebezpieczny" onPress={onUsun} accessibilityLabel={`Usuń ${punkt.opis || 'punkt'}`} />
+      ) : null}
+    </Sekcja>
+  );
+}
+
+function ArkuszWiersz({
+  wiersz, hi, moznaUsunac, widokStrefy, onZmien, onUsun,
+}: {
+  wiersz: WierszArkusza;
+  hi: number | null;
+  moznaUsunac: boolean;
+  widokStrefy: (nazwa: string) => (v: View | null) => void;
+  onZmien: (wiersz: WierszArkusza) => void;
   onUsun: () => void;
 }) {
   const theme = useMotyw();
-  const widok = widokPunktu({
-    tryb: punkt.tryb,
-    hiM,
-    hProj: punkt.hProj,
-    odczyt: punkt.odczyt,
-    spadBaza: punkt.spadBaza,
-    spad: punkt.spad,
-    spadJednostka: punkt.spadJednostka,
-    spadL: punkt.spadL,
-  });
-  const polecenie = widok.polecenie;
-  const kolorPolecenia = polecenie?.rodzaj === 'poziom' ? theme.colors.success : theme.colors.danger;
-
-  return (
-    <StrefaKlawiatury nazwa={punkt.id}>
-      <Sekcja tytul={punkt.nazwa} info={`Stanowisko #${numerStanowiska}. ${hiM == null ? 'To stanowisko nie ma jeszcze HI.' : `HI ${fm(hiM, 3)} m.`}`}>
-        <Text style={{ color: theme.colors.textSecondary, fontWeight: '800' }}>
-          Stanowisko #{numerStanowiska}{hiM == null ? '' : ` · HI ${fm(hiM, 3)} m`}
-        </Text>
-        <Pole
-          etykieta="Nazwa"
-          value={punkt.nazwa}
-          onChangeText={(nazwa) => onZmien({ nazwa })}
-          onFocus={zamknijKlawiature}
-          accessibilityLabel={`Nazwa ${punkt.nazwa}`}
-        />
-        <View style={styles.tagi}>
-          {TAGI.map((tag) => (
-            <Przycisk
-              key={tag}
-              maly
-              tekst={tag}
-              wariant={punkt.tag === tag ? 'glowny' : 'drugi'}
-              onPress={() => onZmien({ tag, nazwa: nazwaPoTagu(punkt, tag) })}
-              accessibilityLabel={`Tag ${tag}`}
-            />
-          ))}
-        </View>
-        <View style={styles.rzad}>
-          <Przycisk
-            tekst="Tyczenie"
-            wariant={punkt.tryb === 'tyczenie' ? 'glowny' : 'drugi'}
-            onPress={() => onZmien({ tryb: 'tyczenie' })}
-            style={styles.polowa}
-            accessibilityLabel={`Tyczenie ${punkt.nazwa}`}
-          />
-          <Przycisk
-            tekst="Pomiar"
-            wariant={punkt.tryb === 'pomiar' ? 'glowny' : 'drugi'}
-            onPress={() => onZmien({ tryb: 'pomiar' })}
-            style={styles.polowa}
-            accessibilityLabel={`Pomiar ${punkt.nazwa}`}
-          />
-        </View>
-
-        {punkt.tryb === 'tyczenie' ? (
-          <PoleLiczby
-            etykieta="Rzędna projektowana"
-            value={punkt.hProj}
-            onChangeText={(hProj) => onZmien({ hProj })}
-            jednostka="m"
-            accessibilityLabel={`Rzędna projektowana ${punkt.nazwa} [m]`}
-          />
-        ) : null}
-
-        {zaawansowany && punkt.tryb === 'tyczenie' ? (
-          <View style={[styles.panel, { borderColor: theme.colors.border, backgroundColor: theme.colors.background }]}>
-            <Etykieta tekst="Spadek podłużny albo poprzeczny" info="Plus podnosi punkt. Procent dzieli się przez 100, promil przez 1000. Wynik wstawia się dopiero po stuknięciu." />
-            <Wiersz>
-              <PoleLiczby
-                etykieta="Rzędna bazowa"
-                value={punkt.spadBaza}
-                onChangeText={(spadBaza) => onZmien({ spadBaza })}
-                jednostka="m"
-                accessibilityLabel={`Rzędna bazowa ${punkt.nazwa}`}
-              />
-              <PoleLiczby
-                etykieta="Spadek"
-                value={punkt.spad}
-                onChangeText={(spad) => onZmien({ spad })}
-                jednostka={punkt.spadJednostka}
-                accessibilityLabel={`Spadek ${punkt.nazwa}`}
-              />
-            </Wiersz>
-            <View style={styles.rzad}>
-              <Przycisk tekst="%" wariant={punkt.spadJednostka === '%' ? 'glowny' : 'drugi'} onPress={() => onZmien({ spadJednostka: '%' })} style={styles.polowa} accessibilityLabel={`Spadek w procentach ${punkt.nazwa}`} />
-              <Przycisk tekst="‰" wariant={punkt.spadJednostka === '‰' ? 'glowny' : 'drugi'} onPress={() => onZmien({ spadJednostka: '‰' })} style={styles.polowa} accessibilityLabel={`Spadek w promilach ${punkt.nazwa}`} />
-            </View>
-            <PoleLiczby
-              etykieta="Odległość albo szerokość"
-              value={punkt.spadL}
-              onChangeText={(spadL) => onZmien({ spadL })}
-              jednostka="m"
-              accessibilityLabel={`Odległość albo szerokość ${punkt.nazwa}`}
-            />
-            {widok.rzednaZeSpadkuM != null ? (
-              <>
-                <Text style={{ color: theme.colors.text, fontWeight: '800' }}>
-                  Ze spadku: {fm(widok.rzednaZeSpadkuM, 3)} m
-                </Text>
-                <Przycisk
-                  tekst="Ustaw rzędną projektową"
-                  wariant="drugi"
-                  onPress={() => onZmien({ hProj: fm(widok.rzednaZeSpadkuM as number, 3) })}
-                  accessibilityLabel={`Ustaw rzędną projektową ${punkt.nazwa}`}
-                />
-              </>
-            ) : null}
-          </View>
-        ) : null}
-
+  const para = (klucz: 'os' | 'lewa' | 'prawa', rzedna: boolean, tekst: string) => {
+    const aktualna = wiersz[klucz];
+    const nastepna = rzedna ? poWpisieRzednej(hi, aktualna, tekst) : poWpisieOdczytu(hi, aktualna, tekst);
+    onZmien({ ...wiersz, [klucz]: nastepna });
+  };
+  const polePary = (klucz: 'os' | 'lewa' | 'prawa', etykieta: string) => (
+    <View style={{ gap: 8 }}>
+      <Etykieta tekst={etykieta} />
+      <BlokLiczb strefa={`arkusz-${wiersz.id}-h-${klucz}`} widokStrefy={widokStrefy}>
         <PoleLiczby
-          etykieta={punkt.tryb === 'tyczenie' ? 'Odczyt rzeczywisty' : 'Odczyt'}
-          value={punkt.odczyt}
-          onChangeText={(odczyt) => onZmien({ odczyt })}
-          jednostka="mm"
-          placeholder={widok.celMm == null ? undefined : String(widok.celMm)}
-          accessibilityLabel={punkt.tryb === 'tyczenie' ? `Odczyt rzeczywisty ${punkt.nazwa} [mm]` : `Odczyt ${punkt.nazwa} [mm]`}
+          etykieta="Rzędna"
+          value={wiersz[klucz].rzedna}
+          onChangeText={(t) => para(klucz, true, t)}
+          jednostka="m"
+          accessibilityLabel={`${etykieta} rzędna ${wiersz.kilometraz || wiersz.id}`}
         />
-
-        {widok.celMm != null ? (
-          <Text accessibilityLabel={`Do uzyskania ${punkt.nazwa}: ${widok.celMm} mm`} style={{ color: theme.colors.success, fontWeight: '800', fontSize: 18 }}>
-            Do uzyskania: {widok.celMm} mm
-          </Text>
+      </BlokLiczb>
+      <BlokLiczb strefa={`arkusz-${wiersz.id}-odczyt-${klucz === 'os' ? 'os' : klucz === 'lewa' ? 'l' : 'p'}`} widokStrefy={widokStrefy}>
+        <PoleLiczby
+          etykieta="Odczyt"
+          value={wiersz[klucz].odczyt}
+          onChangeText={(t) => para(klucz, false, t)}
+          jednostka="mm"
+          accessibilityLabel={`${etykieta} odczyt ${wiersz.kilometraz || wiersz.id}`}
+        />
+      </BlokLiczb>
+    </View>
+  );
+  return (
+    <View style={[styles.panel, { borderColor: theme.colors.border, backgroundColor: theme.colors.background }]}>
+      <BlokLiczb strefa={`arkusz-${wiersz.id}-km`} widokStrefy={widokStrefy}>
+        <PoleLiczby
+          etykieta="Kilometraż"
+          value={wiersz.kilometraz}
+          onChangeText={(kilometraz) => onZmien({ ...wiersz, kilometraz })}
+          onAktywacja={() => onZmien({ ...wiersz, kilometraz: kilometrazDoEdycji(wiersz.kilometraz) })}
+          accessibilityLabel={`Kilometraż arkusza ${wiersz.id}`}
+        />
+        {formatujKilometraz(wiersz.kilometraz) && formatujKilometraz(wiersz.kilometraz) !== wiersz.kilometraz ? (
+          <Text style={[TYPOGRAFIA.duza, { color: theme.colors.text }]}>{formatujKilometraz(wiersz.kilometraz)}</Text>
         ) : null}
-        {widok.powyzejMm != null ? (
-          <Text accessibilityLabel={`Rzędna powyżej linii celowania instrumentu o ${widok.powyzejMm} mm`} style={{ color: theme.colors.danger, fontWeight: '800', fontSize: 16 }}>
-            Rzędna powyżej linii celowania instrumentu o {widok.powyzejMm} mm – przestaw niwelator wyżej lub użyj łaty odwróconej
-          </Text>
-        ) : null}
-        {punkt.tryb === 'pomiar' && widok.hRzeczywistaM != null ? (
-          <RamkaWyniku
-            etykieta="Rzędna punktu"
-            wartosc={`${fm(widok.hRzeczywistaM, 3)} m`}
-            accessibilityLabel={`Rzędna punktu ${punkt.nazwa} ${fm(widok.hRzeczywistaM, 3)} m`}
-          />
-        ) : null}
-        {polecenie ? (
-          <>
-            <Text accessibilityLabel={polecenie.tekst} style={{ color: kolorPolecenia, fontWeight: '800', fontSize: 20 }}>
-              {polecenie.tekst}
-            </Text>
-            <Text style={{ color: theme.colors.text, fontWeight: '700' }}>
-              H rzeczywista {fm(polecenie.hRzeczywistaM, 3)} m
-            </Text>
-          </>
-        ) : null}
-
-        {zaawansowany ? (
-          <Pole
-            etykieta="Notatka"
-            value={punkt.notatka}
-            onChangeText={(notatka) => onZmien({ notatka })}
-            onFocus={zamknijKlawiature}
-            placeholder="oś, krawędź L, woda"
-            accessibilityLabel={`Notatka ${punkt.nazwa}`}
-          />
-        ) : null}
-
-        <View style={styles.rzad}>
-          <Przycisk tekst="Duplikuj" wariant="drugi" onPress={onDuplikuj} style={styles.polowa} accessibilityLabel={`Duplikuj ${punkt.nazwa}`} />
-          {moznaUsunac ? (
-            <Przycisk tekst="Usuń" wariant="niebezpieczny" onPress={onUsun} style={styles.polowa} accessibilityLabel={`Usuń ${punkt.nazwa}`} />
-          ) : null}
-        </View>
-        <KlawiaturaLiczb />
-      </Sekcja>
-    </StrefaKlawiatury>
+      </BlokLiczb>
+      {polePary('os', 'Oś')}
+      {polePary('lewa', 'Strona L')}
+      {polePary('prawa', 'Strona P')}
+      {moznaUsunac ? <Przycisk tekst="Usuń wiersz" wariant="niebezpieczny" onPress={onUsun} accessibilityLabel="Usuń wiersz arkusza" /> : null}
+    </View>
   );
 }
 
@@ -664,6 +658,6 @@ const styles = StyleSheet.create({
   tresc: { padding: 14, gap: 12 },
   panel: { borderWidth: 1, borderRadius: 12, padding: 12, gap: 10 },
   tagi: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  rzad: { flexDirection: 'row', gap: 8 },
+  rzad: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   polowa: { flex: 1 },
 });
