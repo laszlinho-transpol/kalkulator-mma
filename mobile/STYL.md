@@ -131,17 +131,18 @@ opisanych niżej** – bez własnych kolorów, odstępów i nagłówków. Zmiana
     zaczepiona w początku świata, z `obszar` tylko w widocznej części kartki); próbki w kreatorze – `probkaWypelnienia`.
     Edytor przekroju (`src/components/geodezja/EdytorPrzekroju.tsx`) jest wspólny dla szablonów w geodezji
     i szczegółów budowy (`ProjektBudowy.szczegoly`, kopie szablonów – edycja szczegółu nie zmienia szablonu).
-    Liczby nad kartką wpisuje mała klawiatura w aplikacji (`PoleLiczby` + `KlawiaturaLiczb` w `StrefaKlawiatury`,
-    `src/components/geodezja/KlawiaturaLiczb.tsx`) – systemowa zasłania kartkę i przesuwa widok. `Okienko` stoi
-    przy górnej krawędzi (klawiatura pod nim), panele zaznaczenia mieszczą się bez przewijania.
+    Liczby nad kartką wpisuje mała klawiatura w aplikacji (`PoleLiczby` w `StrefaKlawiatury`,
+    `src/components/geodezja/KlawiaturaLiczb.tsx`). Klawiatura staje bezpośrednio pod edytowanym polem i znika po OK.
+    Liczba wpisana przez program ma kolor informacji; po własnej zmianie wraca zwykły kolor tekstu.
+    `Okienko` stoi przy górnej krawędzi, panele zaznaczenia mieszczą się bez przewijania.
 19. **Zasada działania na pierwszej stronie działu.** Na górze strony (kalkulator albo pierwsza lista działu)
     stoi `ZasadaDzialania` – slajdy krok po kroku przesuwane palcem: rysunek SVG albo wycinek formularza
     (`WycinekPola`, `WycinekPrzycisku`, `WycinekWyniku`, `WycinekZakladek`, `WycinekPozycji`, `WycinekKarty`) i opis z **pogrubionymi** nazwami pól
     i przycisków. Opis mówi nowemu użytkownikowi, co wpisać i co dostanie. Ten sam `klucz` dostaje
     `AppHeader zasada=…` – przycisk „i” obok domku chowa/pokazuje okienko (podświetlony = pokazane), stan
-    zapamiętuje `zasadyStore`. Kalkulatory jak „Wierzchołek łuku”: `Sekcja „Dane”` z `PoleLiczby` i
-    `KlawiaturaLiczb` w `StrefaKlawiatury`, wynik w `RamkaWyniku`, reszta w `SiatkaDanych`,
-    `usePrzewijanieDoDanych` przewija do danych po otwarciu klawiatury.
+    zapamiętuje `zasadyStore`.     Kalkulatory jak „Wierzchołek łuku”: `Sekcja „Dane”` z `PoleLiczby` w `StrefaKlawiatury`
+    (klawiatura pod aktywnym polem, chowa się po OK), wynik w `RamkaWyniku`, reszta w `SiatkaDanych`,
+    `usePrzewijanieDoDanych` przewija do edytowanego pola po otwarciu klawiatury.
     Na stronach list (Budowa, Mieszanki, Wbudowywanie, Sprzęt, Pracownicy, Firmy, Obmiar PZT) okienko stoi
     w `ScrollView` nad listą i nad `EmptyState`; slajdy działów są w `src/components/ZasadyDzialow.tsx`.
     **Po każdej aktualizacji i zmianie w działaniu strony sprawdź, czy nie trzeba zaktualizować jej

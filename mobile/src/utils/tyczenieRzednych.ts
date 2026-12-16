@@ -6,29 +6,51 @@ export const TOLERANCJA_MM = 2;
 
 export const NAZWY_SZYBKIE = ['Oś', 'Strona L', 'Strona P'] as const;
 
-export const NAZWY_STARTOWE = [
-  'Krawężnik wysoki',
-  'Krawężnik niski',
-  'Obrzeże',
-  'Opornik',
-  'Wpust',
-  'Ściek',
+export interface NazwaTyczenia {
+  tekst: string;
+  /** W szybkim wyborze przy punkcie. Oko na liście to włącza i wyłącza. */
+  widoczna: boolean;
+}
+
+export const NAZWY_STARTOWE: NazwaTyczenia[] = [
+  { tekst: 'Oś', widoczna: true },
+  { tekst: 'Strona L', widoczna: true },
+  { tekst: 'Strona P', widoczna: true },
+  { tekst: 'Krawężnik wysoki', widoczna: true },
+  { tekst: 'Krawężnik niski', widoczna: true },
+  { tekst: 'Obrzeże', widoczna: true },
+  { tekst: 'Opornik', widoczna: true },
+  { tekst: 'Wpust', widoczna: true },
+  { tekst: 'Ściek', widoczna: true },
 ];
 
 export type ZrodloPola = 'wpis' | 'wyliczenie' | 'puste';
 export type KierunekSpadku = 'wyzsza' | 'nizsza';
+export type TrybTyczenia = 'podstawowy' | 'zaawansowany' | 'arkusz';
 
 export interface ParaPol {
   rzedna: string;
   odczyt: string;
+  /** Centymetry dodawane do rzędnej docelowej. Plus podnosi punkt i zmniejsza odczyt. */
+  swiatlo: string;
   zrodloRzednej: ZrodloPola;
   zrodloOdczytu: ZrodloPola;
+  zrodloSwiatla: ZrodloPola;
 }
 
 export interface PunktTyczenia extends ParaPol {
   id: string;
   opis: string;
   kilometraz: string;
+}
+
+/** Spadek liczony z bieżącego punktu, zatwierdzany razem z nim. */
+export interface SpadekSzkic {
+  id: string;
+  opis: string;
+  procent: string;
+  odleglosc: string;
+  kierunek: KierunekSpadku;
 }
 
 export interface WierszArkusza {
@@ -40,23 +62,23 @@ export interface WierszArkusza {
 }
 
 export interface SesjaTyczenia {
-  tryb: 'podstawowy' | 'zaawansowany';
+  tryb: TrybTyczenia;
   rzednaRepera: string;
   odczytRepera: string;
   punkt: ParaPol;
   punkty: PunktTyczenia[];
   pokazKilometraz: boolean;
-  spadekWlaczony: boolean;
-  spadBaza: string;
-  spadProcent: string;
-  spadSzerokosc: string;
-  spadKierunek: KierunekSpadku;
-  nazwy: string[];
+  /** Szkice spadku przy bieżącym punkcie. Pusta lista = spadek zwinięty. */
+  spadki: SpadekSzkic[];
+  nazwy: NazwaTyczenia[];
   arkusz: WierszArkusza[];
 }
 
 export function pustaPara(): ParaPol {
-  return { rzedna: '', odczyt: '', zrodloRzednej: 'puste', zrodloOdczytu: 'puste' };
+  return {
+    rzedna: '', odczyt: '', swiatlo: '',
+    zrodloRzednej: 'puste', zrodloOdczytu: 'puste', zrodloSwiatla: 'puste',
+  };
 }
 
 export function pustaSesja(): SesjaTyczenia {
@@ -67,14 +89,14 @@ export function pustaSesja(): SesjaTyczenia {
     punkt: pustaPara(),
     punkty: [pustyPunkt('p1')],
     pokazKilometraz: false,
-    spadekWlaczony: false,
-    spadBaza: '',
-    spadProcent: '',
-    spadSzerokosc: '',
-    spadKierunek: 'nizsza',
-    nazwy: [...NAZWY_STARTOWE],
+    spadki: [],
+    nazwy: NAZWY_STARTOWE.map((n) => ({ ...n })),
     arkusz: [pustyWierszArkusza('a1')],
   };
+}
+
+export function pustySpadek(id: string, opis = ''): SpadekSzkic {
+  return { id, opis, procent: '', odleglosc: '', kierunek: 'nizsza' };
 }
 
 export function pustyPunkt(id: string, kilometraz = ''): PunktTyczenia {
@@ -85,28 +107,63 @@ export function pustyWierszArkusza(id: string): WierszArkusza {
   return { id, kilometraz: '', os: pustaPara(), lewa: pustaPara(), prawa: pustaPara() };
 }
 
-/** HI [m] = rzędna [m] + odczyt wstecz [mm] / 1000. */
+/**
+ * Milimetry z tekstu metrów, po obcięciu do 3 miejsc.
+ * 102,58 i 102,580 to ta sama liczba 102580. Bez ułamka floata.
+ */
+export function mmZTekstuM(tekst: string): number | null {
+  const n = liczbaZTekstu(tekst);
+  if (n == null) return null;
+  const zapis = n.toFixed(3);
+  const ujemna = zapis.startsWith('-');
+  const [cale, ulamek = '000'] = (ujemna ? zapis.slice(1) : zapis).split('.');
+  const mm = Number(cale) * 1000 + Number(ulamek);
+  return ujemna ? -mm : mm;
+}
+
+/** Światło w centymetrach na milimetry. 1,5 cm = 15 mm. Plus podnosi punkt. */
+export function mmSwiatlaCm(tekst: string): number {
+  const n = liczbaZTekstu(tekst);
+  if (n == null) return 0;
+  const zapis = n.toFixed(1);
+  const ujemna = zapis.startsWith('-');
+  const [cale, ulamek = '0'] = (ujemna ? zapis.slice(1) : zapis).split('.');
+  const mm = Number(cale) * 10 + Number(ulamek);
+  return ujemna ? -mm : mm;
+}
+
+/** Rzędna zawsze z trzema miejscami: 102580 → 102,580. Zero na końcu zostaje. */
+export function tekstRzednejZMm(mm: number): string {
+  const calkowite = Math.round(mm);
+  const ujemna = calkowite < 0;
+  const abs = Math.abs(calkowite);
+  return `${ujemna ? '-' : ''}${Math.trunc(abs / 1000)},${String(abs % 1000).padStart(3, '0')}`;
+}
+
+export function tekstRzednej(tekst: string): string {
+  const mm = mmZTekstuM(tekst);
+  return mm == null ? tekst : tekstRzednejZMm(mm);
+}
+
+/** HI [m] = rzędna [m] + odczyt wstecz [mm] / 1000. Zostaje dla czytelności wzoru. */
 export function wysokoscInstrumentuM(rzednaM: number, odczytWsteczMm: number): number {
   return rzednaM + odczytWsteczMm / 1000;
 }
 
-export function rzednaZOdczytu(hiM: number, odczytMm: number): number {
-  return hiM - odczytMm / 1000;
-}
-
+/** HI w milimetrach z pól. Liczenie dalej idzie na tych milimetrach. */
 export function hiZPol(rzedna: string, odczyt: string): number | null {
   if (!rzedna.trim() || !odczyt.trim()) return null;
-  const h = liczbaZTekstu(rzedna);
+  const h = mmZTekstuM(rzedna);
   const o = liczbaZTekstu(dopiszZeroOdczytu(odczyt));
   if (h == null || o == null) return null;
-  return wysokoscInstrumentuM(h, o);
+  return h + Math.round(o);
 }
 
 export type CelLaty = { rodzaj: 'odczyt'; mm: number } | { rodzaj: 'powyzej'; mm: number };
 
-/** Odczyt docelowy [mm] = (HI − H) × 1000. Ujemnego odczytu nie zwracamy. */
-export function celLaty(hiM: number, hM: number): CelLaty {
-  const mm = Math.round((hiM - hM) * 1000);
+/** Odczyt [mm] = HI − rzędna − światło. Wszystko w milimetrach. Ujemnego odczytu nie ma. */
+export function celLatyMm(hiMm: number, hMm: number, swiatloMm = 0): CelLaty {
+  const mm = hiMm - hMm - swiatloMm;
   if (mm < 0) return { rodzaj: 'powyzej', mm: -mm };
   return { rodzaj: 'odczyt', mm };
 }
@@ -175,80 +232,140 @@ export interface WidokRoznicy {
 }
 
 /** Różnica wpisanej rzędnej i rzędnej z odczytu, w centymetrach. Plus = punkt za wysoko. */
-export function widokRoznicy(hiM: number | null, para: ParaPol): WidokRoznicy {
-  const h = liczbaZTekstu(para.rzedna);
+export function widokRoznicy(hiMm: number | null, para: ParaPol): WidokRoznicy {
+  const h = para.rzedna.trim() ? mmZTekstuM(para.rzedna) : null;
   const o = para.odczyt.trim() ? liczbaZTekstu(dopiszZeroOdczytu(para.odczyt)) : undefined;
-  const powyzej = hiM != null && h != null && para.rzedna.trim() && para.zrodloRzednej === 'wpis'
-    ? celLaty(hiM, h)
+  const swiatlo = mmSwiatlaCm(para.swiatlo);
+  const powyzej = hiMm != null && h != null && para.zrodloRzednej === 'wpis'
+    ? celLatyMm(hiMm, h, swiatlo)
     : null;
   const powyzejMm = powyzej?.rodzaj === 'powyzej' ? powyzej.mm : null;
-  const hZOdczytu = hiM != null && o != null ? fm(rzednaZOdczytu(hiM, o), 3) : null;
-  const obaWpisane = para.zrodloRzednej === 'wpis' && para.zrodloOdczytu === 'wpis' && h != null && o != null && hiM != null;
-  if (!obaWpisane || h == null || o == null || hiM == null) return { tekst: null, powyzejMm, hZOdczytu };
-  const mm = Math.round((rzednaZOdczytu(hiM, o) - h) * 1000);
+  const hZOdczytu = hiMm != null && o != null ? tekstRzednejZMm(hiMm - Math.round(o) - swiatlo) : null;
+  const obaWpisane = para.zrodloRzednej === 'wpis' && para.zrodloOdczytu === 'wpis' && h != null && o != null && hiMm != null;
+  if (!obaWpisane || h == null || o == null || hiMm == null) return { tekst: null, powyzejMm, hZOdczytu };
+  const mm = hiMm - Math.round(o) - swiatlo - h;
   if (Math.abs(mm) <= TOLERANCJA_MM) return { tekst: 'W poziomie', powyzejMm, hZOdczytu };
   const cm = Math.abs(mm) / 10;
   const tekst = mm > 0 ? `Wykop ${fm(cm, 1)} cm` : `Nasyp ${fm(cm, 1)} cm`;
   return { tekst, powyzejMm, hZOdczytu };
 }
 
-/** Wpis rzędnej uzupełnia pusty odczyt. Własny odczyt zostaje. */
-export function poWpisieRzednej(hiM: number | null, para: ParaPol, rzedna: string): ParaPol {
+/** Po zejściu z pola rzędna dostaje trzy miejsca: 102,58 → 102,580. Źródło wpisu się nie zmienia. */
+export function domknijRzedna(para: ParaPol): ParaPol {
+  if (!para.rzedna.trim()) return para;
+  const tekst = tekstRzednej(para.rzedna);
+  return tekst === para.rzedna ? para : { ...para, rzedna: tekst };
+}
+
+/** Wpis rzędnej uzupełnia pusty odczyt. Własny odczyt zostaje. Światło jest już w odczycie. */
+export function poWpisieRzednej(hiMm: number | null, para: ParaPol, rzedna: string): ParaPol {
   if (!rzedna.trim()) return { ...para, rzedna: '', zrodloRzednej: 'puste' };
   const nastepna: ParaPol = { ...para, rzedna, zrodloRzednej: 'wpis' };
-  if (hiM == null || nastepna.zrodloOdczytu === 'wpis') return nastepna;
-  const h = liczbaZTekstu(rzedna);
+  if (hiMm == null || nastepna.zrodloOdczytu === 'wpis') return nastepna;
+  const h = mmZTekstuM(rzedna);
   if (h == null) return nastepna;
-  const cel = celLaty(hiM, h);
+  const cel = celLatyMm(hiMm, h, mmSwiatlaCm(para.swiatlo));
   if (cel.rodzaj === 'powyzej') return { ...nastepna, odczyt: '', zrodloOdczytu: 'puste' };
   return { ...nastepna, odczyt: tekstOdczytuMm(cel.mm), zrodloOdczytu: 'wyliczenie' };
 }
 
 /** Wpis odczytu uzupełnia pustą rzędną. Własna rzędna zostaje. */
-export function poWpisieOdczytu(hiM: number | null, para: ParaPol, odczyt: string): ParaPol {
+export function poWpisieOdczytu(hiMm: number | null, para: ParaPol, odczyt: string): ParaPol {
   if (!odczyt.trim()) return { ...para, odczyt: '', zrodloOdczytu: 'puste' };
   const nastepna: ParaPol = { ...para, odczyt, zrodloOdczytu: 'wpis' };
-  if (hiM == null || nastepna.zrodloRzednej === 'wpis') return nastepna;
+  if (hiMm == null || nastepna.zrodloRzednej === 'wpis') return nastepna;
   const o = liczbaZTekstu(dopiszZeroOdczytu(odczyt));
   if (o == null) return nastepna;
-  return { ...nastepna, rzedna: fm(rzednaZOdczytu(hiM, o), 3), zrodloRzednej: 'wyliczenie' };
+  const hMm = hiMm - Math.round(o) - mmSwiatlaCm(para.swiatlo);
+  return { ...nastepna, rzedna: tekstRzednejZMm(hMm), zrodloRzednej: 'wyliczenie' };
+}
+
+/** Zmiana światła przelicza pole, którego użytkownik sam nie wpisał. */
+export function poWpisieSwiatla(hiMm: number | null, para: ParaPol, swiatlo: string): ParaPol {
+  const nastepna: ParaPol = {
+    ...para,
+    swiatlo,
+    zrodloSwiatla: swiatlo.trim() ? 'wpis' : 'puste',
+  };
+  return przeliczPoHi(hiMm, nastepna);
 }
 
 /** Po zmianie HI przelicza tylko pole, którego użytkownik sam nie wpisał. */
-export function przeliczPoHi(hiM: number | null, para: ParaPol): ParaPol {
-  if (hiM == null) return para;
+export function przeliczPoHi(hiMm: number | null, para: ParaPol): ParaPol {
+  if (hiMm == null) return para;
   if (para.zrodloRzednej === 'wpis' && para.zrodloOdczytu !== 'wpis') {
-    return poWpisieRzednej(hiM, { ...para, zrodloOdczytu: 'puste', odczyt: '' }, para.rzedna);
+    return poWpisieRzednej(hiMm, { ...para, zrodloOdczytu: 'puste', odczyt: '' }, para.rzedna);
   }
   if (para.zrodloOdczytu === 'wpis' && para.zrodloRzednej !== 'wpis') {
-    return poWpisieOdczytu(hiM, { ...para, zrodloRzednej: 'puste', rzedna: '' }, para.odczyt);
+    return poWpisieOdczytu(hiMm, { ...para, zrodloRzednej: 'puste', rzedna: '' }, para.odczyt);
   }
   return para;
 }
 
-/** Rzędna odsadzki. Kierunek jest jawny: wyższa albo niższa. Procent na metrach szerokości. */
-export function rzednaOdsadzki(bazaM: number, procent: number, szerokoscM: number, kierunek: KierunekSpadku): number {
-  const delta = (Math.abs(procent) / 100) * szerokoscM;
-  return kierunek === 'wyzsza' ? bazaM + delta : bazaM - delta;
+/** Rzędna odsadzki w milimetrach. Kierunek jest jawny. 2% na 10 m to 200 mm. */
+export function rzednaOdsadzkiMm(bazaMm: number, procent: number, odlegloscM: number, kierunek: KierunekSpadku): number {
+  const delta = Math.round(Math.abs(procent) * odlegloscM * 10);
+  return kierunek === 'wyzsza' ? bazaMm + delta : bazaMm - delta;
 }
 
 export function punktZeSpadku(dane: {
   id: string;
+  opis?: string;
   baza: string;
   procent: string;
-  szerokosc: string;
+  odleglosc: string;
   kierunek: KierunekSpadku;
-  hiM: number | null;
+  hiMm: number | null;
   kilometraz: string;
+  swiatlo?: string;
 }): PunktTyczenia | null {
-  const baza = liczbaZTekstu(dane.baza);
+  const baza = mmZTekstuM(dane.baza);
   const procent = liczbaZTekstu(dane.procent);
-  const szerokosc = liczbaZTekstu(dane.szerokosc);
-  if (baza == null || procent == null || szerokosc == null) return null;
-  if (!dane.baza.trim() || !dane.procent.trim() || !dane.szerokosc.trim()) return null;
-  const h = rzednaOdsadzki(baza, procent, szerokosc, dane.kierunek);
-  const para = poWpisieRzednej(dane.hiM, pustaPara(), fm(h, 3));
-  return { id: dane.id, opis: '', kilometraz: dane.kilometraz, ...para };
+  const odleglosc = liczbaZTekstu(dane.odleglosc);
+  if (baza == null || procent == null || odleglosc == null) return null;
+  if (!dane.baza.trim() || !dane.procent.trim() || !dane.odleglosc.trim()) return null;
+  const hMm = rzednaOdsadzkiMm(baza, procent, odleglosc, dane.kierunek);
+  const swiatlo = dane.swiatlo ?? '';
+  const para = poWpisieRzednej(dane.hiMm, { ...pustaPara(), swiatlo, zrodloSwiatla: swiatlo.trim() ? 'wyliczenie' : 'puste' }, tekstRzednejZMm(hMm));
+  return {
+    id: dane.id,
+    opis: dane.opis ?? '',
+    kilometraz: dane.kilometraz,
+    ...para,
+    rzedna: tekstRzednejZMm(hMm),
+    zrodloRzednej: 'wyliczenie',
+  };
+}
+
+/** Dodaj punkt zapisuje bieżący punkt i punkty ze spadków, potem otwiera kolejny z tym samym kilometrażem i światłem. */
+export function zatwierdzPunkty(
+  punkty: PunktTyczenia[],
+  spadki: SpadekSzkic[],
+  hiMm: number | null,
+  noweId: () => string,
+  zKilometrazem: boolean,
+): { punkty: PunktTyczenia[]; spadki: SpadekSzkic[] } {
+  const biezacy = punkty[punkty.length - 1] ?? pustyPunkt(noweId());
+  const km = zKilometrazem ? (formatujKilometraz(biezacy.kilometraz) || ostatniKilometraz(punkty)) : '';
+  const dodatkowe = spadki.flatMap((s) => {
+    const punkt = punktZeSpadku({
+      id: noweId(),
+      opis: s.opis,
+      baza: biezacy.rzedna,
+      procent: s.procent,
+      odleglosc: s.odleglosc,
+      kierunek: s.kierunek,
+      hiMm,
+      kilometraz: km,
+      swiatlo: biezacy.swiatlo,
+    });
+    return punkt ? [punkt] : [];
+  });
+  const nastepny = pustyPunkt(noweId(), km);
+  nastepny.swiatlo = biezacy.swiatlo;
+  nastepny.zrodloSwiatla = biezacy.swiatlo.trim() ? 'wyliczenie' : 'puste';
+  const lista = punkty.length > 0 ? punkty : [biezacy];
+  return { punkty: [...lista, ...dodatkowe, nastepny], spadki: [] };
 }
 
 export interface WierszWydruku {
@@ -301,7 +418,7 @@ function komorka(t: string): string {
 }
 
 /** Tabela do druku: kilometraż, opis, rzędna, odczyt. Nowa grupa kilometrażu ma przerwę. */
-export function htmlTyczenia(nazwa: string, punkty: PunktTyczenia[], arkusz: WierszArkusza[], hiM: number | null): string {
+export function htmlTyczenia(nazwa: string, punkty: PunktTyczenia[], arkusz: WierszArkusza[], hiMm: number | null): string {
   const wiersze = wierszeDoWydruku(punkty.filter((p) => p.opis.trim() || p.rzedna.trim() || p.odczyt.trim() || p.kilometraz.trim()));
   const body = wiersze.map((w) => `<tr class="${w.przerwaPrzed ? 'przerwa' : ''}">${[w.kilometraz, w.opis, w.rzedna, w.odczyt].map(komorka).join('')}</tr>`).join('');
   const ark = arkusz
@@ -326,14 +443,14 @@ export function htmlTyczenia(nazwa: string, punkty: PunktTyczenia[], arkusz: Wie
   h2 { font-size: 13px; margin: 18px 0 6px; }
 </style></head><body>
 <h1>${escapeHtml(nazwa || 'Tyczenie po rzędnych')}</h1>
-<p>Wysokość instrumentu: ${hiM == null ? '—' : `${fm(hiM, 3)} m`}</p>
+<p>Wysokość instrumentu: ${hiMm == null ? '—' : `${tekstRzednejZMm(hiMm)} m`}</p>
 <table><thead><tr><th>Kilometraż</th><th>Opis</th><th>Rzędna</th><th>Odczyt</th></tr></thead><tbody>${body}</tbody></table>
 ${tabelaArkusza}
 </body></html>`;
 }
 
-export function tekstTyczenia(nazwa: string, punkty: PunktTyczenia[], hiM: number | null): string {
-  const linie = [nazwa || 'Tyczenie po rzędnych', `HI: ${hiM == null ? '—' : `${fm(hiM, 3)} m`}`, 'Kilometraż; Opis; Rzędna; Odczyt'];
+export function tekstTyczenia(nazwa: string, punkty: PunktTyczenia[], hiMm: number | null): string {
+  const linie = [nazwa || 'Tyczenie po rzędnych', `HI: ${hiMm == null ? '—' : `${tekstRzednejZMm(hiMm)} m`}`, 'Kilometraż; Opis; Rzędna; Odczyt'];
   for (const w of wierszeDoWydruku(punkty)) {
     if (w.przerwaPrzed) linie.push('');
     linie.push([w.kilometraz, w.opis, w.rzedna, w.odczyt].join('; '));
@@ -341,14 +458,39 @@ export function tekstTyczenia(nazwa: string, punkty: PunktTyczenia[], hiM: numbe
   return linie.join('\n');
 }
 
+function zrodloZ(z: unknown): ZrodloPola {
+  return z === 'wpis' || z === 'wyliczenie' ? z : 'puste';
+}
+
 function paraZJson(x: unknown): ParaPol {
   const o = x && typeof x === 'object' ? x as Partial<ParaPol> : {};
-  const zrodlo = (z: unknown): ZrodloPola => (z === 'wpis' || z === 'wyliczenie' ? z : 'puste');
   return {
     rzedna: typeof o.rzedna === 'string' ? o.rzedna : '',
     odczyt: typeof o.odczyt === 'string' ? o.odczyt : '',
-    zrodloRzednej: zrodlo(o.zrodloRzednej),
-    zrodloOdczytu: zrodlo(o.zrodloOdczytu),
+    swiatlo: typeof o.swiatlo === 'string' ? o.swiatlo : '',
+    zrodloRzednej: zrodloZ(o.zrodloRzednej),
+    zrodloOdczytu: zrodloZ(o.zrodloOdczytu),
+    zrodloSwiatla: zrodloZ(o.zrodloSwiatla),
+  };
+}
+
+function nazwaZ(x: unknown): NazwaTyczenia | null {
+  if (typeof x === 'string' && x.trim()) return { tekst: x.trim(), widoczna: true };
+  if (!x || typeof x !== 'object') return null;
+  const o = x as Partial<NazwaTyczenia>;
+  if (typeof o.tekst !== 'string' || !o.tekst.trim()) return null;
+  return { tekst: o.tekst.trim(), widoczna: o.widoczna !== false };
+}
+
+function spadekZ(x: unknown, i: number): SpadekSzkic | null {
+  if (!x || typeof x !== 'object') return null;
+  const o = x as Partial<SpadekSzkic>;
+  return {
+    id: typeof o.id === 'string' ? o.id : `s${i + 1}`,
+    opis: typeof o.opis === 'string' ? o.opis : '',
+    procent: typeof o.procent === 'string' ? o.procent : '',
+    odleglosc: typeof o.odleglosc === 'string' ? o.odleglosc : '',
+    kierunek: o.kierunek === 'wyzsza' ? 'wyzsza' : 'nizsza',
   };
 }
 
@@ -381,19 +523,17 @@ export function odczytajSesje(json: string | null): SesjaTyczenia {
         };
       })
       : pusta.arkusz;
-    const nazwy = Array.isArray(d.nazwy) ? d.nazwy.filter((n): n is string => typeof n === 'string' && n.trim() !== '') : pusta.nazwy;
+    const nazwy = Array.isArray(d.nazwy) ? d.nazwy.map(nazwaZ).filter((n): n is NazwaTyczenia => n != null) : pusta.nazwy;
+    const spadki = Array.isArray(d.spadki) ? d.spadki.map(spadekZ).filter((s): s is SpadekSzkic => s != null) : [];
+    const tryb: TrybTyczenia = d.tryb === 'zaawansowany' || d.tryb === 'arkusz' ? d.tryb : 'podstawowy';
     return {
-      tryb: d.tryb === 'zaawansowany' ? 'zaawansowany' : 'podstawowy',
+      tryb,
       rzednaRepera: typeof d.rzednaRepera === 'string' ? d.rzednaRepera : '',
       odczytRepera: typeof d.odczytRepera === 'string' ? d.odczytRepera : '',
       punkt: paraZJson(d.punkt),
       punkty,
       pokazKilometraz: d.pokazKilometraz === true,
-      spadekWlaczony: d.spadekWlaczony === true,
-      spadBaza: typeof d.spadBaza === 'string' ? d.spadBaza : '',
-      spadProcent: typeof d.spadProcent === 'string' ? d.spadProcent : '',
-      spadSzerokosc: typeof d.spadSzerokosc === 'string' ? d.spadSzerokosc : '',
-      spadKierunek: d.spadKierunek === 'wyzsza' ? 'wyzsza' : 'nizsza',
+      spadki,
       nazwy: nazwy.length > 0 ? nazwy : pusta.nazwy,
       arkusz,
     };

@@ -1,86 +1,57 @@
-// Mała klawiatura liczbowa w aplikacji: zamiast systemowej, która zasłania pół ekranu i przesuwa widok.
-// Pole liczby rejestruje się jako aktywne, a klawiatura rysuje się w swojej strefie (okienko, panel).
+// Mała klawiatura liczbowa w aplikacji: pod polem, które jest właśnie edytowane. OK ją chowa.
+// Stara pozycja na dole sekcji (`<KlawiaturaLiczb />`) nic już nie rysuje, żeby nie było dwóch klawiatur.
 
-import React, { createContext, useContext, useEffect, useId, useRef, useSyncExternalStore } from 'react';
-import { Keyboard, StyleSheet, Text, View, type ScrollView } from 'react-native';
+import React, { createContext, useContext, useEffect, useId, useRef, useState } from 'react';
+import { Keyboard, StyleSheet, Text, View } from 'react-native';
 import { useMotyw } from '../../hooks/useMotyw';
 import { PROMIEN } from '../../constants/styl';
 import { Pole } from '../common/Formularz';
 import { Naciskany } from '../ui/Naciskany';
 import { klawiszLiczby } from '../../utils/klawiszLiczby';
+import {
+  aktywnePole, ustawAktywnePole, ustawWidokAktywnegoPola, useAktywnaStrefa, useIdAktywnegoPola,
+  useKlawiaturaOtwarta, usePrzewijanieDoDanych, usePrzewijanieDoStref, zamknijKlawiature,
+} from '../../utils/stanKlawiatury';
 
-type Aktywne = {
-  id: string;
-  strefa: string;
-  pole: { current: { wartosc: string; zmien: (t: string) => void; onGotowe?: () => void } };
+export {
+  useAktywnaStrefa, useKlawiaturaOtwarta, usePrzewijanieDoDanych, usePrzewijanieDoStref, zamknijKlawiature,
 };
 
-let aktywne: Aktywne | null = null;
-const sluchacze = new Set<() => void>();
-const powiadom = () => sluchacze.forEach((f) => f());
-const subskrybuj = (f: () => void) => {
-  sluchacze.add(f);
-  return () => {
-    sluchacze.delete(f);
-  };
-};
-const stan = () => aktywne;
-
-/** Czy klawiatura liczbowa jest otwarta (np. żeby przewinąć do niej ekran). */
-export function useKlawiaturaOtwarta(): boolean {
-  return !!useSyncExternalStore(subskrybuj, stan, stan);
-}
-
-/** Nazwa strefy, w której jest teraz otwarte pole. Puste, gdy klawiatura jest schowana. */
-export function useAktywnaStrefa(): string | null {
-  return useSyncExternalStore(subskrybuj, stan, stan)?.strefa ?? null;
-}
-
-/** Strona z formularzem: po otwarciu klawiatury przewija ScrollView do widoku `dane` (mierzonego w tej chwili). */
-export function usePrzewijanieDoDanych() {
-  const przewijanie = useRef<ScrollView>(null);
-  const dane = useRef<View>(null);
-  const otwarta = useKlawiaturaOtwarta();
-  useEffect(() => {
-    const sv = przewijanie.current;
-    const wnetrze = sv?.getInnerViewNode?.();
-    if (!otwarta || !sv || !dane.current || !wnetrze) return;
-    dane.current.measureLayout(wnetrze, (_x, y) => sv.scrollTo({ y: Math.max(0, y - 8), animated: true }), () => {});
-  }, [otwarta]);
-  return { przewijanie, dane };
-}
-
-/** Strona z kilkoma strefami klawiatury: po otwarciu przewija do widoku strefy, w której jest aktywne pole. */
-export function usePrzewijanieDoStref() {
-  const przewijanie = useRef<ScrollView>(null);
-  const widoki = useRef<Record<string, View | null>>({});
-  const strefa = useSyncExternalStore(subskrybuj, stan, stan)?.strefa;
-  useEffect(() => {
-    const sv = przewijanie.current;
-    const wnetrze = sv?.getInnerViewNode?.();
-    const widok = strefa ? widoki.current[strefa] : null;
-    if (!sv || !widok || !wnetrze) return;
-    widok.measureLayout(wnetrze, (_x, y) => sv.scrollTo({ y: Math.max(0, y - 8), animated: true }), () => {});
-  }, [strefa]);
-  const widokStrefy = (nazwa: string) => (v: View | null) => { widoki.current[nazwa] = v; };
-  return { przewijanie, widokStrefy };
-}
-
-export function zamknijKlawiature() {
-  if (!aktywne) return;
-  aktywne = null;
-  powiadom();
-}
+type GeometriaStrefy = { szerokosc: number; wezel: View | null };
 
 const StrefaKontekst = createContext('');
+const GeometriaKontekst = createContext<GeometriaStrefy>({ szerokosc: 0, wezel: null });
 
-/** Obszar z własną klawiaturą – pola liczb w środku pokazują ją w miejscu `<KlawiaturaLiczb />`. */
+/** Obszar z własną klawiaturą. Klawiatura rysuje się pod aktywnym polem, na szerokość tego obszaru. */
 export function StrefaKlawiatury({ children, nazwa }: { children: React.ReactNode; nazwa?: string }) {
   const id = useId();
-  return <StrefaKontekst.Provider value={nazwa ?? id}>{children}</StrefaKontekst.Provider>;
+  const ref = useRef<View>(null);
+  const [geo, setGeo] = useState<GeometriaStrefy>({ szerokosc: 0, wezel: null });
+  return (
+    <StrefaKontekst.Provider value={nazwa ?? id}>
+      <GeometriaKontekst.Provider value={geo}>
+        <View
+          ref={ref}
+          collapsable={false}
+          onLayout={(e) => {
+            const szerokosc = e.nativeEvent.layout.width;
+            setGeo((teraz) => (
+              teraz.szerokosc === szerokosc && teraz.wezel === ref.current
+                ? teraz
+                : { szerokosc, wezel: ref.current }
+            ));
+          }}
+        >
+          {children}
+        </View>
+      </GeometriaKontekst.Provider>
+    </StrefaKontekst.Provider>
+  );
 }
 
-export function PoleLiczby({ etykieta, value, onChangeText, placeholder, accessibilityLabel, info, jednostka, onGotowe, onAktywacja, autoAktywne }: {
+export function PoleLiczby({
+  etykieta, value, onChangeText, placeholder, accessibilityLabel, info, jednostka, onGotowe, onAktywacja, autoAktywne, wyliczone,
+}: {
   etykieta?: string;
   value: string;
   onChangeText: (t: string) => void;
@@ -94,39 +65,79 @@ export function PoleLiczby({ etykieta, value, onChangeText, placeholder, accessi
   onAktywacja?: () => void;
   /** Klawiatura otwarta od razu (np. odczyt nowego punktu). */
   autoAktywne?: boolean;
+  /** Liczba wpisana przez program. Po własnej zmianie kolor wraca do zwykłego. */
+  wyliczone?: boolean;
 }) {
+  const theme = useMotyw();
   const id = useId();
   const strefa = useContext(StrefaKontekst);
+  const geo = useContext(GeometriaKontekst);
   const pole = useRef({ wartosc: value, zmien: onChangeText, onGotowe, onAktywacja });
   pole.current = { wartosc: value, zmien: onChangeText, onGotowe, onAktywacja };
-  const akt = useSyncExternalStore(subskrybuj, stan, stan);
+  const aktId = useIdAktywnegoPola();
+  const aktywneTo = aktId === id;
+  const ramka = useRef<View>(null);
+  const [wciecie, setWciecie] = useState(0);
+  const [wysokoscPola, setWysokoscPola] = useState(0);
   const aktywuj = () => {
     pole.current.onAktywacja?.();
     Keyboard.dismiss();
-    aktywne = { id, strefa, pole };
-    powiadom();
+    ustawAktywnePole({ id, strefa, pole });
   };
   useEffect(() => {
     if (autoAktywne && strefa) aktywuj();
     return () => {
-      if (aktywne?.id === id) zamknijKlawiature();
+      if (aktywnePole()?.id === id) zamknijKlawiature();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
+  useEffect(() => {
+    if (!aktywneTo) return;
+    ustawWidokAktywnegoPola(ramka.current);
+    const wezel = geo.wezel;
+    const widok = ramka.current;
+    if (!wezel || !widok) return;
+    widok.measureLayout(
+      wezel as unknown as number,
+      (x) => setWciecie(x),
+      () => setWciecie(0),
+    );
+  }, [aktywneTo, geo.wezel, geo.szerokosc]);
   return (
-    <Pole
-      etykieta={etykieta}
-      value={value}
-      onChangeText={onChangeText}
-      placeholder={placeholder}
-      accessibilityLabel={accessibilityLabel}
-      info={info}
-      jednostka={jednostka}
-      liczba
-      bezKlawiatury={!!strefa}
-      aktywne={akt?.id === id}
-      onFocus={strefa ? aktywuj : undefined}
-    />
+    <View ref={ramka} collapsable={false}>
+      <View onLayout={(e) => setWysokoscPola(e.nativeEvent.layout.height)}>
+        <Pole
+          etykieta={etykieta}
+          value={value}
+          onChangeText={onChangeText}
+          placeholder={placeholder}
+          accessibilityLabel={accessibilityLabel}
+          info={info}
+          jednostka={jednostka}
+          liczba
+          bezKlawiatury={!!strefa}
+          aktywne={aktywneTo}
+          kolorTekstu={wyliczone ? theme.colors.info : undefined}
+          onFocus={strefa ? aktywuj : undefined}
+        />
+      </View>
+      {aktywneTo && strefa ? (
+        <>
+          <View style={{ height: WYSOKOSC_KLAW + 8 }} />
+          <View
+            style={{
+              position: 'absolute',
+              top: wysokoscPola + 8,
+              left: geo.szerokosc > 0 ? -wciecie : 0,
+              width: geo.szerokosc > 0 ? geo.szerokosc : '100%',
+              zIndex: 4,
+            }}
+          >
+            <Klawisze />
+          </View>
+        </>
+      ) : null}
+    </View>
   );
 }
 
@@ -137,14 +148,12 @@ const KLAWISZE = [
   [',', '0', 'OK'],
 ];
 
-export function KlawiaturaLiczb() {
-  const theme = useMotyw();
-  const strefa = useContext(StrefaKontekst);
-  const akt = useSyncExternalStore(subskrybuj, stan, stan);
-  if (!akt || akt.strefa !== strefa) return null;
+const WYSOKOSC_KLAW = 40 * 4 + 5 * 3;
 
+function Klawisze() {
+  const theme = useMotyw();
   const nacisnij = (k: string) => {
-    const a = aktywne;
+    const a = aktywnePole();
     if (!a) return;
     if (k === 'OK') {
       const gotowe = a.pole.current.onGotowe;
@@ -154,7 +163,6 @@ export function KlawiaturaLiczb() {
     }
     a.pole.current.zmien(klawiszLiczby(a.pole.current.wartosc, k));
   };
-
   return (
     <View accessibilityLabel="Klawiatura liczbowa" style={styles.klawiatura}>
       {KLAWISZE.map((rzad, i) => (
@@ -182,6 +190,11 @@ export function KlawiaturaLiczb() {
       ))}
     </View>
   );
+}
+
+/** Zostawione dla starych ekranów. Klawiatura jest już pod polem, więc tu nic nie rysujemy. */
+export function KlawiaturaLiczb() {
+  return null;
 }
 
 const styles = StyleSheet.create({

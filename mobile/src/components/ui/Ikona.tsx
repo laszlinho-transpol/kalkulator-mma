@@ -2,7 +2,7 @@ import React from 'react';
 import Svg, { Circle, Path, Polyline, Rect } from 'react-native-svg';
 
 export type NazwaIkony =
-  | 'wstecz' | 'dom' | 'dalej' | 'telefon' | 'kopiuj' | 'udostepnij' | 'plus' | 'edytuj' | 'usun' | 'mapa' | 'ustawienia' | 'info';
+  | 'wstecz' | 'dom' | 'dalej' | 'telefon' | 'kopiuj' | 'udostepnij' | 'plus' | 'edytuj' | 'usun' | 'mapa' | 'ustawienia' | 'info' | 'oko' | 'oko-ukryte';
 
 interface Props {
   nazwa: NazwaIkony;
@@ -54,6 +54,20 @@ export function Ikona({ nazwa, kolor, rozmiar = 20, grubosc = 2.2 }: Props) {
         <>
           <Path d="M12 10.5V17" {...wspolne} strokeWidth={grubosc + 0.6} />
           <Circle cx="12" cy="6.5" r="1.6" fill={kolor} />
+        </>
+      ) : null}
+      {nazwa === 'oko' ? (
+        <>
+          <Path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" {...wspolne} />
+          <Circle cx="12" cy="12" r="3" {...wspolne} />
+        </>
+      ) : null}
+      {nazwa === 'oko-ukryte' ? (
+        <>
+          <Path d="M3 3l18 18" {...wspolne} />
+          <Path d="M10.6 6.2A11 11 0 0 1 12 6c6.5 0 10 6 10 6a18 18 0 0 1-3.4 4" {...wspolne} />
+          <Path d="M6.2 6.2C3.6 8 2 12 2 12a18 18 0 0 0 8.2 5.5" {...wspolne} />
+          <Path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" {...wspolne} />
         </>
       ) : null}
       {nazwa === 'ustawienia' ? (

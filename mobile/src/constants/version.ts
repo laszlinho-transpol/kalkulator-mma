@@ -2,7 +2,7 @@
 // WERSJA APLIKACJI + lista zmian (changelog)
 // ============================================================
 
-export const WERSJA_APLIKACJI = '1.8.81';
+export const WERSJA_APLIKACJI = '1.8.82';
 
 /** SHA wdrożenia Pages (`EXPO_PUBLIC_MMA_BUILD`) – widać, czy przeglądarka nie trzyma starego JS. */
 export const MMA_WEB_BUILD =
@@ -16,6 +16,18 @@ export interface WpisChangelog {
 }
 
 export const CHANGELOG: WpisChangelog[] = [
+  {
+    wersja: '1.8.82',
+    data: '2026-12-16',
+    tytul: 'Tyczenie: trzy zakładki, światło i milimetry',
+    zmiany: [
+      'Zakładki: Podstawowy, Zaawansowany i Arkusz tyczenia',
+      'Światło w centymetrach wchodzi w odczyt. Nowy punkt kopiuje światło',
+      'Nazwy w jednym rzędzie, oko wybiera które widać. Spadek jest przed Dodaj punkt',
+      'Rzędna zawsze z trzema miejscami. 1869 mm i 102,595 m dają odczyt 1854 mm',
+      'Klawiatura stoi pod edytowanym polem w całej aplikacji i znika po OK. Liczba z programu ma inny kolor',
+    ],
+  },
   {
     wersja: '1.8.81',
     data: '2026-12-16',

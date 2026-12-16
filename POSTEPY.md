@@ -897,3 +897,25 @@ Wersja podstawowa to jeden punkt. Reper i odczyt dają wysokość instrumentu. W
 
 Wersja zaawansowana ma wiele punktów. Szybko: oś, strona L, strona P. Lista nazw (krawężnik, obrzeże, opornik, wpust, ściek) otwiera się z „+ Dodaj” i da się ją edytować. Kilometraż jest ptaszkiem, postać 0+000, wpis 10 daje 0+010, a kolejny punkt kopiuje ostatni kilometraż. Spadek też jest ptaszkiem i bez promili: kierunek to rzędna wyższa albo niższa, a nowy punkt dostaje rzędną i odczyt. Arkusz zapisany z góry trzyma kilometraże oraz rzędne osi i krawędzi; po wpisaniu repera odczyty docelowe wypełniają się same. Zapisek ma nazwę, PDF i mail. Trzy cyfry łaty dostają zero z przodu: 923 to 0923.
 
+---
+
+## ETAP 29 – Trzy zakładki, światło i milimetry (1.8.82)
+**Data:** 2026-12-16
+**Status:** ✅ UKOŃCZONY
+**Branch:** `cursor/kalkulator-mma-tyczenie-rzednych-0a0b`
+**Wersja aplikacji:** 1.8.82
+
+Tyczenie po rzędnych ma trzy zakładki: Podstawowy, Zaawansowany i Arkusz tyczenia. Arkusz nie siedzi już w zaawansowanym.
+
+W każdym kalkulatorze jest pole światło. To centymetry dodawane albo odejmowane od rzędnej, zanim policzy się odczyt. Plus podnosi punkt, więc odczyt maleje. W zaawansowanym nowy punkt kopiuje światło z poprzedniego.
+
+Nazwy są w jednym rzędzie i przewijają się w bok. Przy liście nazw jest oko: zaznacza, które nazwy widać w tym rzędzie.
+
+Spadek stoi przed przyciskiem Dodaj punkt i na starcie jest zwinięty. Po rozwinięciu widać spadek i odległość. Kilometraż i rzędna bazowa są z bieżącego punktu, a nazwę da się zmienić. Kierunek to wyżej albo niżej. Pod oknem można dodać kolejny spadek z tej samej rzędnej i tego samego kilometrażu. Dodaj punkt zatwierdza punkt bieżący i punkty policzone ze spadków.
+
+Rzędna ma zawsze trzy miejsca: 102,58 pokazuje się jako 102,580 m. Liczenie idzie na pełnych milimetrach. Odczyt 1869 mm i drugi punkt 102,595 m dają odczyt 1854 mm, czyli 15 mm różnicy.
+
+Dwie zasady są na całą aplikację. Klawiatura liczbowa pojawia się bezpośrednio pod edytowanym polem i znika po OK. Liczba, którą wpisał program, ma kolor informacji, a po własnej zmianie wraca zwykły kolor tekstu.
+
+Zostaje to, co już działało: sesja po cofnięciu, jeden punkt w podstawowym, wiele punktów w zaawansowanym, kilometraż 0+000, zapis, mail, PDF i odczyt 923 jako 0923.
+
