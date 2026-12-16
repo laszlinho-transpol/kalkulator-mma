@@ -4,7 +4,7 @@ import { fm, liczbaZTekstu } from '../geodezja/geometria';
 
 export const TOLERANCJA_MM = 2;
 
-export const NAZWY_SZYBKIE = ['Oś', 'Strona L', 'Strona P'] as const;
+export const NAZWY_SZYBKIE = ['Oś', 'str L', 'str P'] as const;
 
 export interface NazwaTyczenia {
   tekst: string;
@@ -14,6 +14,8 @@ export interface NazwaTyczenia {
 
 export const NAZWY_STARTOWE: NazwaTyczenia[] = [
   { tekst: 'Oś', widoczna: true },
+  { tekst: 'str L', widoczna: true },
+  { tekst: 'str P', widoczna: true },
   { tekst: 'Strona L', widoczna: true },
   { tekst: 'Strona P', widoczna: true },
   { tekst: 'Krawężnik wysoki', widoczna: true },
@@ -42,6 +44,11 @@ export interface PunktTyczenia extends ParaPol {
   id: string;
   opis: string;
   kilometraz: string;
+  /** Odległość od osi. Pusta na samym punkcie osi. */
+  odleglosc: string;
+  /** Spadek poprzeczny w procentach. Pusty na osi. */
+  spadek: string;
+  kierunek: KierunekSpadku | '';
 }
 
 /** Spadek liczony z bieżącego punktu, zatwierdzany razem z nim. */
@@ -51,6 +58,7 @@ export interface SpadekSzkic {
   procent: string;
   odleglosc: string;
   kierunek: KierunekSpadku;
+  swiatlo: string;
 }
 
 export interface WierszArkusza {
@@ -68,10 +76,17 @@ export interface SesjaTyczenia {
   punkt: ParaPol;
   punkty: PunktTyczenia[];
   pokazKilometraz: boolean;
-  /** Szkice spadku przy bieżącym punkcie. Pusta lista = spadek zwinięty. */
+  /** Punkt w trakcie edycji na Zaawansowane. Null = listy kilometraży zwinięte, formularz schowany. */
+  szkic: PunktTyczenia | null;
+  /** Szkice spadku przy edytowanym punkcie. Pusta lista = spadek zwinięty. */
   spadki: SpadekSzkic[];
   nazwy: NazwaTyczenia[];
   arkusz: WierszArkusza[];
+  /** Punkty otwarte w zakładce Arkusz tyczenia. */
+  arkuszPunkty: PunktTyczenia[];
+  arkuszZapisId: string;
+  szkicArkusz: PunktTyczenia | null;
+  spadkiArkusz: SpadekSzkic[];
 }
 
 export function pustaPara(): ParaPol {
@@ -87,20 +102,29 @@ export function pustaSesja(): SesjaTyczenia {
     rzednaRepera: '',
     odczytRepera: '',
     punkt: pustaPara(),
-    punkty: [pustyPunkt('p1')],
+    punkty: [],
     pokazKilometraz: false,
+    szkic: nowySzkicOsi('p1'),
     spadki: [],
     nazwy: NAZWY_STARTOWE.map((n) => ({ ...n })),
     arkusz: [pustyWierszArkusza('a1')],
+    arkuszPunkty: [],
+    arkuszZapisId: '',
+    szkicArkusz: null,
+    spadkiArkusz: [],
   };
 }
 
-export function pustySpadek(id: string, opis = ''): SpadekSzkic {
-  return { id, opis, procent: '', odleglosc: '', kierunek: 'nizsza' };
+export function pustySpadek(id: string, opis = '', swiatlo = ''): SpadekSzkic {
+  return { id, opis, procent: '', odleglosc: '', kierunek: 'nizsza', swiatlo };
+}
+
+export function nowySzkicOsi(id: string, kilometraz = ''): PunktTyczenia {
+  return { ...pustyPunkt(id, kilometraz), opis: 'Oś' };
 }
 
 export function pustyPunkt(id: string, kilometraz = ''): PunktTyczenia {
-  return { id, opis: '', kilometraz, ...pustaPara() };
+  return { id, opis: '', kilometraz, odleglosc: '', spadek: '', kierunek: '', ...pustaPara() };
 }
 
 export function pustyWierszArkusza(id: string): WierszArkusza {
@@ -143,6 +167,19 @@ export function tekstRzednejZMm(mm: number): string {
 export function tekstRzednej(tekst: string): string {
   const mm = mmZTekstuM(tekst);
   return mm == null ? tekst : tekstRzednejZMm(mm);
+}
+
+/** Rzędna pokazywana w arkuszu: wpisana wysokość plus światło. */
+export function rzednaZeSwiatlem(para: ParaPol): string {
+  const h = mmZTekstuM(para.rzedna);
+  if (h == null) return '';
+  return tekstRzednejZMm(h + mmSwiatlaCm(para.swiatlo));
+}
+
+export function tekstSpadku(punkt: { spadek: string; kierunek: KierunekSpadku | '' }): string {
+  if (!punkt.spadek.trim()) return '—';
+  const kierunek = punkt.kierunek === 'wyzsza' ? 'wyżej' : 'niżej';
+  return `${punkt.spadek}% ${kierunek}`;
 }
 
 /** HI [m] = rzędna [m] + odczyt wstecz [mm] / 1000. Zostaje dla czytelności wzoru. */
@@ -293,11 +330,12 @@ export function poWpisieSwiatla(hiMm: number | null, para: ParaPol, swiatlo: str
 /** Po zmianie HI przelicza tylko pole, którego użytkownik sam nie wpisał. */
 export function przeliczPoHi(hiMm: number | null, para: ParaPol): ParaPol {
   if (hiMm == null) return para;
-  if (para.zrodloRzednej === 'wpis' && para.zrodloOdczytu !== 'wpis') {
-    return poWpisieRzednej(hiMm, { ...para, zrodloOdczytu: 'puste', odczyt: '' }, para.rzedna);
+  if (para.zrodloOdczytu !== 'wpis' && para.rzedna.trim() && para.zrodloRzednej !== 'puste') {
+    const policzone = poWpisieRzednej(hiMm, { ...para, zrodloOdczytu: 'puste', odczyt: '' }, para.rzedna);
+    return para.zrodloRzednej === 'wyliczenie' ? { ...policzone, zrodloRzednej: 'wyliczenie' } : policzone;
   }
-  if (para.zrodloOdczytu === 'wpis' && para.zrodloRzednej !== 'wpis') {
-    return poWpisieOdczytu(hiMm, { ...para, zrodloRzednej: 'puste', rzedna: '' }, para.odczyt);
+  if (para.zrodloOdczytu === 'wpis' && para.zrodloRzednej === 'puste') {
+    return poWpisieOdczytu(hiMm, para, para.odczyt);
   }
   return para;
 }
@@ -331,41 +369,107 @@ export function punktZeSpadku(dane: {
     id: dane.id,
     opis: dane.opis ?? '',
     kilometraz: dane.kilometraz,
+    odleglosc: dane.odleglosc,
+    spadek: dane.procent,
+    kierunek: dane.kierunek,
     ...para,
     rzedna: tekstRzednejZMm(hMm),
     zrodloRzednej: 'wyliczenie',
   };
 }
 
-/** Dodaj punkt zapisuje bieżący punkt i punkty ze spadków, potem otwiera kolejny z tym samym kilometrażem i światłem. */
-export function zatwierdzPunkty(
+export interface GrupaKilometrazu {
+  kilometraz: string;
+  punkty: PunktTyczenia[];
+}
+
+/** Punkty jednego kilometrażu, w kolejności trasy. */
+export function grupyKilometrazu(punkty: PunktTyczenia[]): GrupaKilometrazu[] {
+  const kolejnosc = [...punkty].sort((a, b) => {
+    const ma = metryKilometrazu(a.kilometraz);
+    const mb = metryKilometrazu(b.kilometraz);
+    if (ma == null && mb == null) return 0;
+    if (ma == null) return 1;
+    if (mb == null) return -1;
+    return ma - mb;
+  });
+  const grupy: GrupaKilometrazu[] = [];
+  for (const punkt of kolejnosc) {
+    const km = formatujKilometraz(punkt.kilometraz) || punkt.kilometraz.trim();
+    const ostatnia = grupy[grupy.length - 1];
+    if (ostatnia && ostatnia.kilometraz === km) ostatnia.punkty.push(punkt);
+    else grupy.push({ kilometraz: km, punkty: [punkt] });
+  }
+  return grupy.filter((g) => g.kilometraz);
+}
+
+/** Oś to punkt bez odległości i spadku. Reszta grupy wraca jako szkice spadku. */
+export function rozdzielGrupe(punkty: PunktTyczenia[]): { os: PunktTyczenia; spadki: SpadekSzkic[] } {
+  const os = punkty.find((p) => !p.odleglosc.trim() && !p.spadek.trim()) ?? punkty[0];
+  const spadki = punkty.filter((p) => p.id !== os.id).map((p) => ({
+    id: p.id,
+    opis: p.opis,
+    procent: p.spadek,
+    odleglosc: p.odleglosc,
+    kierunek: p.kierunek === 'wyzsza' ? 'wyzsza' as const : 'nizsza' as const,
+    swiatlo: p.swiatlo,
+  }));
+  return { os, spadki };
+}
+
+/**
+ * Zatwierdza oś i punkty ze spadków jako jeden kilometraż.
+ * Pusty kilometraż nic nie zapisuje. Ten sam kilometraż jest podmieniany.
+ */
+export function zatwierdzGrupe(
   punkty: PunktTyczenia[],
+  os: PunktTyczenia,
   spadki: SpadekSzkic[],
   hiMm: number | null,
-  noweId: () => string,
-  zKilometrazem: boolean,
-): { punkty: PunktTyczenia[]; spadki: SpadekSzkic[] } {
-  const biezacy = punkty[punkty.length - 1] ?? pustyPunkt(noweId());
-  const km = zKilometrazem ? (formatujKilometraz(biezacy.kilometraz) || ostatniKilometraz(punkty)) : '';
-  const dodatkowe = spadki.flatMap((s) => {
+): { punkty: PunktTyczenia[]; blad: string } {
+  const km = formatujKilometraz(os.kilometraz);
+  if (!km) return { punkty, blad: 'Wpisz kilometraż.' };
+  const niepelny = spadki.some((s) => {
+    const cos = s.procent.trim() || s.odleglosc.trim() || s.swiatlo.trim();
+    return cos && (!s.procent.trim() || !s.odleglosc.trim() || mmZTekstuM(os.rzedna) == null);
+  });
+  if (niepelny) return { punkty, blad: 'W spadku wpisz odległość, spadek i rzędną osi.' };
+  const paraOsi = domknijRzedna(przeliczPoHi(hiMm, os));
+  const osGotowa: PunktTyczenia = {
+    ...os,
+    ...paraOsi,
+    kilometraz: km,
+    opis: os.opis.trim() || 'Oś',
+    odleglosc: '',
+    spadek: '',
+    kierunek: '',
+  };
+  const zeSpadkow = spadki.flatMap((s) => {
     const punkt = punktZeSpadku({
-      id: noweId(),
-      opis: s.opis,
-      baza: biezacy.rzedna,
+      id: s.id,
+      opis: s.opis.trim() || 'str L',
+      baza: osGotowa.rzedna,
       procent: s.procent,
       odleglosc: s.odleglosc,
       kierunek: s.kierunek,
       hiMm,
       kilometraz: km,
-      swiatlo: biezacy.swiatlo,
+      swiatlo: s.swiatlo,
     });
     return punkt ? [punkt] : [];
   });
-  const nastepny = pustyPunkt(noweId(), km);
-  nastepny.swiatlo = biezacy.swiatlo;
-  nastepny.zrodloSwiatla = biezacy.swiatlo.trim() ? 'wyliczenie' : 'puste';
-  const lista = punkty.length > 0 ? punkty : [biezacy];
-  return { punkty: [...lista, ...dodatkowe, nastepny], spadki: [] };
+  const zestaw = [osGotowa, ...zeSpadkow];
+  const przed: PunktTyczenia[] = [];
+  const po: PunktTyczenia[] = [];
+  let trafiony = false;
+  for (const p of punkty) {
+    if (formatujKilometraz(p.kilometraz) === km) {
+      trafiony = true;
+      continue;
+    }
+    (trafiony ? po : przed).push(p);
+  }
+  return { punkty: [...przed, ...zestaw, ...po], blad: '' };
 }
 
 export interface WierszWydruku {
@@ -402,7 +506,7 @@ export function wierszeDoWydruku(punkty: PunktTyczenia[]): WierszWydruku[] {
     return {
       kilometraz: metry == null ? '' : formatujKilometraz(p.kilometraz),
       opis: p.opis.trim(),
-      rzedna: p.rzedna.trim(),
+      rzedna: rzednaZeSwiatlem(p) || p.rzedna.trim(),
       odczyt: p.odczyt.trim() ? dopiszZeroOdczytu(p.odczyt.trim()) : '',
       przerwaPrzed,
     };
@@ -491,26 +595,59 @@ function spadekZ(x: unknown, i: number): SpadekSzkic | null {
     procent: typeof o.procent === 'string' ? o.procent : '',
     odleglosc: typeof o.odleglosc === 'string' ? o.odleglosc : '',
     kierunek: o.kierunek === 'wyzsza' ? 'wyzsza' : 'nizsza',
+    swiatlo: typeof o.swiatlo === 'string' ? o.swiatlo : '',
   };
 }
 
+function punktZJson(x: Partial<PunktTyczenia>, i: number): PunktTyczenia {
+  return {
+    ...paraZJson(x),
+    id: typeof x.id === 'string' ? x.id : `p${i + 1}`,
+    opis: typeof x.opis === 'string' ? x.opis : '',
+    kilometraz: typeof x.kilometraz === 'string' ? x.kilometraz : '',
+    odleglosc: typeof x.odleglosc === 'string' ? x.odleglosc : '',
+    spadek: typeof x.spadek === 'string' ? x.spadek : '',
+    kierunek: x.kierunek === 'wyzsza' || x.kierunek === 'nizsza' ? x.kierunek : '',
+  };
+}
+
+function wyroznijSzybkie(nazwy: NazwaTyczenia[]): NazwaTyczenia[] {
+  const kolejnosc: string[] = [...NAZWY_SZYBKIE];
+  const lista = [...nazwy];
+  for (const start of NAZWY_STARTOWE) {
+    if (!lista.some((n) => n.tekst === start.tekst)) lista.push({ ...start });
+  }
+  const szybkie = kolejnosc.map((t) => lista.find((n) => n.tekst === t)).filter((n): n is NazwaTyczenia => n != null);
+  return [...szybkie, ...lista.filter((n) => !kolejnosc.includes(n.tekst))];
+}
+
 /** Odczyt zapisanej sesji. Uszkodzony zapis wraca do pustego ekranu. */
+function punktyZeStaregoArkusza(wiersze: WierszArkusza[]): PunktTyczenia[] {
+  const wynik: PunktTyczenia[] = [];
+  for (const w of wiersze) {
+    const km = w.kilometraz;
+    const dodaj = (id: string, opis: string, para: ParaPol) => {
+      if (!km.trim() && !para.rzedna.trim() && !para.odczyt.trim() && !para.swiatlo.trim()) return;
+      wynik.push({ id, opis, kilometraz: km, odleglosc: '', spadek: '', kierunek: '', ...para });
+    };
+    dodaj(`${w.id}-os`, 'Oś', w.os);
+    if (w.lewa.rzedna.trim() || w.lewa.odczyt.trim() || w.lewa.swiatlo.trim()) dodaj(`${w.id}-l`, 'str L', w.lewa);
+    if (w.prawa.rzedna.trim() || w.prawa.odczyt.trim() || w.prawa.swiatlo.trim()) dodaj(`${w.id}-p`, 'str P', w.prawa);
+  }
+  return wynik;
+}
+
 export function odczytajSesje(json: string | null): SesjaTyczenia {
   const pusta = pustaSesja();
   if (!json) return pusta;
   try {
     const d = JSON.parse(json) as Partial<SesjaTyczenia>;
-    const punkty = Array.isArray(d.punkty) && d.punkty.length > 0
-      ? d.punkty.map((p, i) => {
-        const x = p as Partial<PunktTyczenia>;
-        return {
-          ...paraZJson(x),
-          id: typeof x.id === 'string' ? x.id : `p${i + 1}`,
-          opis: typeof x.opis === 'string' ? x.opis : '',
-          kilometraz: typeof x.kilometraz === 'string' ? x.kilometraz : '',
-        };
-      })
+    const punkty = Array.isArray(d.punkty)
+      ? d.punkty.map((p, i) => punktZJson(p as Partial<PunktTyczenia>, i))
       : pusta.punkty;
+    const arkuszPunkty = Array.isArray(d.arkuszPunkty)
+      ? d.arkuszPunkty.map((p, i) => punktZJson(p as Partial<PunktTyczenia>, i))
+      : [];
     const arkusz = Array.isArray(d.arkusz) && d.arkusz.length > 0
       ? d.arkusz.map((w, i) => {
         const x = w as Partial<WierszArkusza>;
@@ -525,7 +662,11 @@ export function odczytajSesje(json: string | null): SesjaTyczenia {
       : pusta.arkusz;
     const nazwy = Array.isArray(d.nazwy) ? d.nazwy.map(nazwaZ).filter((n): n is NazwaTyczenia => n != null) : pusta.nazwy;
     const spadki = Array.isArray(d.spadki) ? d.spadki.map(spadekZ).filter((s): s is SpadekSzkic => s != null) : [];
+    const spadkiArkusz = Array.isArray(d.spadkiArkusz) ? d.spadkiArkusz.map(spadekZ).filter((s): s is SpadekSzkic => s != null) : [];
     const tryb: TrybTyczenia = d.tryb === 'zaawansowany' || d.tryb === 'arkusz' ? d.tryb : 'podstawowy';
+    const szkic = d.szkic && typeof d.szkic === 'object' ? punktZJson(d.szkic, 0) : null;
+    const szkicArkusz = d.szkicArkusz && typeof d.szkicArkusz === 'object' ? punktZJson(d.szkicArkusz, 0) : null;
+    const zeStarego = arkuszPunkty.length === 0 ? punktyZeStaregoArkusza(arkusz) : [];
     return {
       tryb,
       rzednaRepera: typeof d.rzednaRepera === 'string' ? d.rzednaRepera : '',
@@ -533,9 +674,14 @@ export function odczytajSesje(json: string | null): SesjaTyczenia {
       punkt: paraZJson(d.punkt),
       punkty,
       pokazKilometraz: d.pokazKilometraz === true,
+      szkic,
       spadki,
-      nazwy: nazwy.length > 0 ? nazwy : pusta.nazwy,
+      nazwy: wyroznijSzybkie(nazwy.length > 0 ? nazwy : pusta.nazwy),
       arkusz,
+      arkuszPunkty: arkuszPunkty.length > 0 ? arkuszPunkty : zeStarego,
+      arkuszZapisId: typeof d.arkuszZapisId === 'string' ? d.arkuszZapisId : '',
+      szkicArkusz,
+      spadkiArkusz,
     };
   } catch {
     return pusta;

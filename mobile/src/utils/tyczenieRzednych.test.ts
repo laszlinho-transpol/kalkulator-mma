@@ -2,16 +2,16 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   dopiszZeroOdczytu, formatujKilometraz, hiZPol, htmlTyczenia, odczytajSesje, ostatniKilometraz,
-  poWpisieOdczytu, poWpisieRzednej, poWpisieSwiatla, punktZeSpadku, pustaPara, pustaSesja, pustyPunkt,
-  rzednaOdsadzkiMm, tekstOdczytuMm, tekstRzednej, widokRoznicy, wierszeDoWydruku, wysokoscInstrumentuM,
-  zatwierdzPunkty, type PunktTyczenia,
+  grupyKilometrazu, poWpisieOdczytu, poWpisieRzednej, poWpisieSwiatla, przeliczPoHi, punktZeSpadku, pustaPara, pustaSesja,
+  pustyPunkt, rozdzielGrupe, rzednaOdsadzkiMm, rzednaZeSwiatlem, tekstOdczytuMm, tekstRzednej, widokRoznicy,
+  wierszeDoWydruku, wysokoscInstrumentuM, zatwierdzGrupe, type PunktTyczenia,
 } from './tyczenieRzednych';
 
 const HI = 96510;
 
 function punkt(p: Partial<PunktTyczenia> & { id: string }): PunktTyczenia {
   return {
-    opis: '', kilometraz: '', rzedna: '', odczyt: '', swiatlo: '',
+    opis: '', kilometraz: '', rzedna: '', odczyt: '', swiatlo: '', odleglosc: '', spadek: '', kierunek: '',
     zrodloRzednej: 'wpis', zrodloOdczytu: 'wpis', zrodloSwiatla: 'puste',
     ...p,
   };
@@ -77,6 +77,7 @@ describe('tyczenie po rzędnych', () => {
     assert.equal(drugi.odczyt, '1854');
     const zeSwiatlem = poWpisieSwiatla(hi, poWpisieRzednej(hi, pustaPara(), '102,580'), '1,5');
     assert.equal(zeSwiatlem.odczyt, '1854');
+    assert.equal(rzednaZeSwiatlem(zeSwiatlem), '102,595');
   });
 
   it('spadek w dół i w górę liczy rzędną i odczyt, a Dodaj punkt bierze też światło', () => {
@@ -88,24 +89,47 @@ describe('tyczenie po rzędnych', () => {
     assert.equal(zeSpadku?.rzedna, '95,060');
     assert.equal(zeSpadku?.odczyt, '1450');
     assert.equal(zeSpadku?.zrodloRzednej, 'wyliczenie');
-    let n = 2;
-    const biezacy = punkt({ id: 'p1', opis: 'Oś', kilometraz: '10', rzedna: '95,260', odczyt: '1250', swiatlo: '12', zrodloSwiatla: 'wpis' });
-    const wynik = zatwierdzPunkty(
-      [biezacy],
-      [{ id: 's1', opis: 'Strona P', procent: '2', odleglosc: '10', kierunek: 'nizsza' }],
+    const biezacy = punkt({ id: 'p1', opis: 'Oś', kilometraz: '10', rzedna: '95,260', odczyt: '1250', swiatlo: '0', zrodloSwiatla: 'wpis' });
+    const wynik = zatwierdzGrupe(
+      [],
+      biezacy,
+      [{ id: 's1', opis: 'str P', procent: '2', odleglosc: '10', kierunek: 'nizsza', swiatlo: '12' }],
       HI,
-      () => `p${n++}`,
-      true,
     );
-    assert.equal(wynik.punkty.length, 3);
-    assert.equal(wynik.punkty[1].opis, 'Strona P');
+    assert.equal(wynik.blad, '');
+    assert.equal(wynik.punkty.length, 2);
+    assert.equal(wynik.punkty[0].opis, 'Oś');
+    assert.equal(wynik.punkty[0].kilometraz, '0+010');
+    assert.equal(wynik.punkty[1].opis, 'str P');
     assert.equal(wynik.punkty[1].rzedna, '95,060');
-    assert.equal(wynik.punkty[1].kilometraz, '0+010');
-    assert.equal(wynik.punkty[1].swiatlo, '12');
-    assert.equal(wynik.punkty[2].swiatlo, '12');
-    assert.equal(wynik.punkty[2].zrodloSwiatla, 'wyliczenie');
-    assert.equal(wynik.punkty[2].kilometraz, '0+010');
-    assert.deepEqual(wynik.spadki, []);
+    assert.equal(rzednaZeSwiatlem(wynik.punkty[1]), '95,180');
+    assert.equal(wynik.punkty[1].odczyt, '1330');
+    assert.equal(wynik.punkty[1].odleglosc, '10');
+    assert.equal(wynik.punkty[1].spadek, '2');
+    assert.equal(wynik.punkty[1].kierunek, 'nizsza');
+    const grupy = grupyKilometrazu(wynik.punkty);
+    assert.equal(grupy.length, 1);
+    assert.equal(grupy[0].kilometraz, '0+010');
+    const zPowrotem = rozdzielGrupe(wynik.punkty);
+    assert.equal(zPowrotem.os.opis, 'Oś');
+    assert.equal(zPowrotem.spadki[0].opis, 'str P');
+    assert.equal(zPowrotem.spadki[0].procent, '2');
+    assert.equal(zPowrotem.spadki[0].swiatlo, '12');
+    assert.equal(zatwierdzGrupe([], pustyPunkt('x', ''), [], null).blad, 'Wpisz kilometraż.');
+    const podmiana = zatwierdzGrupe(wynik.punkty, { ...biezacy, opis: 'Oś' }, [], HI);
+    assert.equal(podmiana.punkty.length, 1);
+    assert.equal(podmiana.punkty[0].opis, 'Oś');
+    const polowa = zatwierdzGrupe([], biezacy, [{ id: 's2', opis: 'str L', procent: '2', odleglosc: '', kierunek: 'nizsza', swiatlo: '' }], HI);
+    assert.equal(polowa.blad, 'W spadku wpisz odległość, spadek i rzędną osi.');
+    const bezHi = zatwierdzGrupe([], punkt({ id: 'a', opis: 'Oś', kilometraz: '0', rzedna: '102,580', zrodloOdczytu: 'puste' }), [
+      { id: 's3', opis: 'str L', procent: '2', odleglosc: '4', kierunek: 'nizsza', swiatlo: '1,5' },
+    ], null);
+    const poReperze = bezHi.punkty.map((p) => ({ ...p, ...przeliczPoHi(102580 + 1869, p) }));
+    assert.equal(poReperze[0].odczyt, '1869');
+    assert.equal(poReperze[1].zrodloRzednej, 'wyliczenie');
+    assert.equal(poReperze[1].rzedna, '102,500');
+    assert.equal(rzednaZeSwiatlem(poReperze[1]), '102,515');
+    assert.equal(poReperze[1].odczyt, '1934');
     assert.ok(pustyPunkt('x'));
   });
 
@@ -135,6 +159,16 @@ describe('tyczenie po rzędnych', () => {
     const zPowrotem = odczytajSesje(JSON.stringify(sesja));
     assert.equal(zPowrotem.rzednaRepera, '95,260');
     assert.equal(zPowrotem.tryb, 'zaawansowany');
+    assert.deepEqual(zPowrotem.nazwy.slice(0, 3).map((n) => n.tekst), ['Oś', 'str L', 'str P']);
+    const stary = odczytajSesje(JSON.stringify({
+      tryb: 'zaawansowany',
+      rzednaRepera: '102,580',
+      punkty: [{ id: 'p1', opis: 'Oś', kilometraz: '0+010', rzedna: '102,580', odczyt: '1869' }],
+      nazwy: ['Oś', 'Strona L'],
+    }));
+    assert.equal(stary.punkty[0].odleglosc, '');
+    assert.equal(stary.nazwy[0].tekst, 'Oś');
+    assert.ok(stary.nazwy.some((n) => n.tekst === 'str L'));
     assert.equal(odczytajSesje('nie-json').tryb, 'podstawowy');
   });
 });

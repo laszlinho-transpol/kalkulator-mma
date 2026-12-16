@@ -919,3 +919,23 @@ Dwie zasady są na całą aplikację. Klawiatura liczbowa pojawia się bezpośre
 
 Zostaje to, co już działało: sesja po cofnięciu, jeden punkt w podstawowym, wiele punktów w zaawansowanym, kilometraż 0+000, zapis, mail, PDF i odczyt 923 jako 0923.
 
+---
+
+## ETAP 30 – Kilometraż ze spadkami i arkusz z zapisu (1.8.83)
+**Data:** 2026-12-16
+**Status:** ✅ UKOŃCZONY
+**Branch:** `cursor/kalkulator-mma-tyczenie-rzednych-0a0b`
+**Wersja aplikacji:** 1.8.83
+
+Zaawansowany jest arkuszem pod wyliczenia na budowie. Rzędna repera i odczyt są opcjonalne: bez nich arkusz trzyma rzędne, a odczyty pojawiają się dopiero po wpisaniu obu.
+
+Nowy punkt wymaga kilometrażu. Domyślna nazwa to Oś, da się ją zmienić. Szybkie nazwy to Oś, str P i str L. Zostają też dotychczasowe: Strona L, Strona P, krawężnik, obrzeże, opornik, wpust i ściek.
+
+Do punktu można dodać punkty po spadku, na przykład krawędź str L i str P. Podaje się odległość od osi, spadek poprzeczny i jawny kierunek: wyżej albo niżej. Światło, jeśli jest, wchodzi w pokazywaną rzędną. Odczyt liczy się od tej rzędnej ze światłem, więc światło nie wchodzi drugi raz.
+
+Gotowe składa punkt i spadki w zbiór jednego kilometrażu i zwija listę. Naciśnięcie kilometrażu rozwija osobne wiersze: nazwa, rzędna ze światłem, odczyt, odległość i spadek. Ikona edycji przy kilometrażu wraca na chwilę do formularza. Po kolejnym Gotowe listy znowu są zwinięte.
+
+Zapis tego pliku otwiera się w zakładce Arkusz tyczenia, na górze jako „Wczytaj zapisany arkusz”. Po wyborze są te same dane. Da się je poprawić. Wpisanie rzędnej repera i odczytu łaty przelicza odczyty. Kliknięcie kilometrażu pokazuje wymagany odczyt. Zmiany można zapisać i wrócić do nich później. Sesja i zapis nie giną po cofnięciu.
+
+Zostają trzy zakładki, klawiatura pod polem w całej aplikacji, niebieski kolor liczby wyliczonej, milimetry z zerem z przodu i rzędne z trzema miejscami. Przykład: 102,580 m i odczyt 1869 mm, a punkt 102,595 m daje 1854 mm. Podstawowy zostaje szybkim jednym punktem.
+

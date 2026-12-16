@@ -2,7 +2,7 @@
 // WERSJA APLIKACJI + lista zmian (changelog)
 // ============================================================
 
-export const WERSJA_APLIKACJI = '1.8.82';
+export const WERSJA_APLIKACJI = '1.8.83';
 
 /** SHA wdrożenia Pages (`EXPO_PUBLIC_MMA_BUILD`) – widać, czy przeglądarka nie trzyma starego JS. */
 export const MMA_WEB_BUILD =
@@ -16,6 +16,17 @@ export interface WpisChangelog {
 }
 
 export const CHANGELOG: WpisChangelog[] = [
+  {
+    wersja: '1.8.83',
+    data: '2026-12-16',
+    tytul: 'Tyczenie: kilometraż ze spadkami i arkusz z zapisu',
+    zmiany: [
+      'Zaawansowany to arkusz: kilometraż, nazwa Oś i punkty po spadku',
+      'Światło wchodzi w rzędną. Gotowe zwija punkty jednego kilometrażu',
+      'Arkusz tyczenia wczytuje zapis z Zaawansowane i liczy odczyty po reperze',
+      'Rzędna repera i odczyt są opcjonalne. 1869 mm i 102,595 m nadal dają 1854 mm',
+    ],
+  },
   {
     wersja: '1.8.82',
     data: '2026-12-16',
