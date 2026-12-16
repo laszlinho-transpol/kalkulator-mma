@@ -2,7 +2,7 @@
 // WERSJA APLIKACJI + lista zmian (changelog)
 // ============================================================
 
-export const WERSJA_APLIKACJI = '1.8.83';
+export const WERSJA_APLIKACJI = '1.8.84';
 
 /** SHA wdrożenia Pages (`EXPO_PUBLIC_MMA_BUILD`) – widać, czy przeglądarka nie trzyma starego JS. */
 export const MMA_WEB_BUILD =
@@ -16,6 +16,17 @@ export interface WpisChangelog {
 }
 
 export const CHANGELOG: WpisChangelog[] = [
+  {
+    wersja: '1.8.84',
+    data: '2026-12-16',
+    tytul: 'Tyczenie: odbicie punktu i tabela jak od geodety',
+    zmiany: [
+      'W każdej zakładce jest Wyczyść z pytaniem',
+      'Zaawansowany nie ma repera. Odbicie punktu liczy spadek albo rzędną',
+      'Minus w odległości to lewo, minus w spadku to niżej od osi',
+      'Tabela i PDF: krawędź lewa, oś, krawędź prawa. Arkusz wczytuje też PDF',
+    ],
+  },
   {
     wersja: '1.8.83',
     data: '2026-12-16',

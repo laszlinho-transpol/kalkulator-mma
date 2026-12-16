@@ -939,3 +939,23 @@ Zapis tego pliku otwiera się w zakładce Arkusz tyczenia, na górze jako „Wcz
 
 Zostają trzy zakładki, klawiatura pod polem w całej aplikacji, niebieski kolor liczby wyliczonej, milimetry z zerem z przodu i rzędne z trzema miejscami. Przykład: 102,580 m i odczyt 1869 mm, a punkt 102,595 m daje 1854 mm. Podstawowy zostaje szybkim jednym punktem.
 
+---
+
+## ETAP 31 – Odbicie punktu i tabela jak od geodety (1.8.84)
+**Data:** 2026-12-16
+**Status:** ✅ UKOŃCZONY
+**Branch:** `cursor/kalkulator-mma-tyczenie-rzednych-0a0b`
+**Wersja aplikacji:** 1.8.84
+
+W każdej z trzech zakładek jest przycisk Wyczyść. Przed czyszczeniem program pyta, czy na pewno.
+
+Zaawansowany nie ma już repera ani odczytu. To miejsce do złożenia arkusza tyczenia.
+
+Zamiast spadku jest Odbicie punktu. Odległość ujemna jest na lewo od osi, dodatnia na prawo. Spadek ujemny jest niżej od osi, dodatni wyżej. Można wpisać rzędną, a po szerokości program sam uzupełnia spadek. Można też wpisać spadek, a program liczy rzędną.
+
+Po uzupełnieniu kilometrażu widać tabelę jak w pliku DK25: w jednym wierszu krawędź lewa (numer, dwie rzędne, dwa przesunięcia ujemne, spadek %) i krawędź prawa (to samo z przesunięciami dodatnimi). Oś, jeśli jest, stoi pośrodku. Na telefonie tabelę przewija się w bok. Z zapisu powstaje taki sam PDF, da się go wydrukować i wysłać mailem.
+
+Arkusz tyczenia wczytuje zapis albo PDF z dysku. Reper i odczyt dają wysokość instrumentu, a obok rzędnych pojawia się odczyt na łacie. Kolumny można ukryć i włączyć z powrotem. Klik w komórkę podświetla ją i lekko zmienia kolor reszty wiersza.
+
+Zostaje przykład: 102,580 m i odczyt 1869 mm, a punkt 102,595 m daje 1854 mm. Podstawowy to nadal jeden punkt. Sesja nie ginie po cofnięciu.
+

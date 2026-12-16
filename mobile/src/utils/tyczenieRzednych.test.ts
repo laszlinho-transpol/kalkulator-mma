@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import {
   dopiszZeroOdczytu, formatujKilometraz, hiZPol, htmlTyczenia, odczytajSesje, ostatniKilometraz,
   grupyKilometrazu, poWpisieOdczytu, poWpisieRzednej, poWpisieSwiatla, przeliczPoHi, punktZeSpadku, pustaPara, pustaSesja,
-  pustyPunkt, rozdzielGrupe, rzednaOdsadzkiMm, rzednaZeSwiatlem, tekstOdczytuMm, tekstRzednej, widokRoznicy,
-  wierszeDoWydruku, wysokoscInstrumentuM, zatwierdzGrupe, type PunktTyczenia,
+  pustyPunkt, pustySpadek, punktyZTekstuTabeli, rozdzielGrupe, rzednaOdsadzkiMm, rzednaZeSwiatlem, tabelaGeodety,
+  tekstOdczytuMm, tekstRzednej, uzupelnijOdbicie, widokRoznicy, wierszeDoWydruku, wysokoscInstrumentuM,
+  zatwierdzGrupe, type PunktTyczenia,
 } from './tyczenieRzednych';
 
 const HI = 96510;
@@ -93,7 +94,7 @@ describe('tyczenie po rzędnych', () => {
     const wynik = zatwierdzGrupe(
       [],
       biezacy,
-      [{ id: 's1', opis: 'str P', procent: '2', odleglosc: '10', kierunek: 'nizsza', swiatlo: '12' }],
+      [{ ...pustySpadek('s1', 'str P'), procent: '2', odleglosc: '10', kierunek: 'nizsza', swiatlo: '12' }],
       HI,
     );
     assert.equal(wynik.blad, '');
@@ -119,10 +120,10 @@ describe('tyczenie po rzędnych', () => {
     const podmiana = zatwierdzGrupe(wynik.punkty, { ...biezacy, opis: 'Oś' }, [], HI);
     assert.equal(podmiana.punkty.length, 1);
     assert.equal(podmiana.punkty[0].opis, 'Oś');
-    const polowa = zatwierdzGrupe([], biezacy, [{ id: 's2', opis: 'str L', procent: '2', odleglosc: '', kierunek: 'nizsza', swiatlo: '' }], HI);
-    assert.equal(polowa.blad, 'W spadku wpisz odległość, spadek i rzędną osi.');
+    const polowa = zatwierdzGrupe([], biezacy, [{ ...pustySpadek('s2', 'str L'), procent: '2' }], HI);
+    assert.equal(polowa.blad, 'W odbiciu wpisz odległość oraz spadek albo rzędną.');
     const bezHi = zatwierdzGrupe([], punkt({ id: 'a', opis: 'Oś', kilometraz: '0', rzedna: '102,580', zrodloOdczytu: 'puste' }), [
-      { id: 's3', opis: 'str L', procent: '2', odleglosc: '4', kierunek: 'nizsza', swiatlo: '1,5' },
+      { ...pustySpadek('s3', 'str L'), procent: '2', odleglosc: '4', kierunek: 'nizsza', swiatlo: '1,5' },
     ], null);
     const poReperze = bezHi.punkty.map((p) => ({ ...p, ...przeliczPoHi(102580 + 1869, p) }));
     assert.equal(poReperze[0].odczyt, '1869');
@@ -147,8 +148,37 @@ describe('tyczenie po rzędnych', () => {
     const html = htmlTyczenia('Poranek', wiersze.map((w, i) => punkt({
       id: String(i), opis: w.opis, kilometraz: w.kilometraz, rzedna: w.rzedna, odczyt: w.odczyt,
     })), [], HI);
-    assert.match(html, /class="przerwa"/);
+    assert.match(html, /Krawędź lewa/);
     assert.match(html, /96,510 m/);
+    assert.match(html, /MMA-TYCZENIE/);
+  });
+
+  it('tabela DK25 trzyma lewą i prawą krawędź w jednym wierszu', () => {
+    const tekst = [
+      '106680 | 135,125 | 135,125 | -3,24 | -3,74 | 2,00% | 106680 | 135,650 | 135,650 | 3,04 | 3,80 | 2,00%',
+      '107570 | 132,063 | 132,063 | -3,50 | -4,00 | 2,00% | 107570 | 132,123 | 132,123 | 3,50 | 4,00 | 2,00%',
+    ].join('\n');
+    const punkty = punktyZTekstuTabeli(tekst);
+    const tabela = tabelaGeodety(punkty);
+    assert.equal(tabela[0].lewa.numer, '106680');
+    assert.deepEqual(tabela[0].lewa.rzedne.map((r) => r.tekst), ['135,125', '135,125']);
+    assert.deepEqual(tabela[0].lewa.odleglosci, ['-3,24', '-3,74']);
+    assert.equal(tabela[0].lewa.spadek, '2,00%');
+    assert.equal(tabela[0].os, '');
+    assert.deepEqual(tabela[0].prawa.odleglosci, ['3,04', '3,80']);
+    assert.equal(tabela[0].prawa.rzedne[0].tekst, '135,650');
+    assert.equal(tabela[1].lewa.numer, '107570');
+    assert.deepEqual(tabela[1].lewa.odleglosci, ['-3,50', '-4,00']);
+    assert.equal(tabela[1].prawa.rzedne[1].tekst, '132,123');
+    assert.equal(tabela[1].prawa.spadek, '2,00%');
+    const zHtml = punktyZTekstuTabeli(htmlTyczenia('DK25', punkty, [], null));
+    assert.equal(zHtml.length, punkty.length);
+    assert.equal(zHtml[0].kilometraz, '106+680');
+    const zRzędnej = uzupelnijOdbicie({ ...pustySpadek('s'), odleglosc: '-3,50', rzedna: '102,510', zrodlo: 'rzedna' }, '102,580', 'rzedna');
+    assert.equal(zRzędnej.procent, '-2,00');
+    assert.equal(zRzędnej.kierunek, 'nizsza');
+    const zeSpadku = uzupelnijOdbicie({ ...pustySpadek('s'), odleglosc: '3,80', procent: '2,00', zrodlo: 'spadek' }, '135,650', 'procent');
+    assert.equal(zeSpadku.rzedna, '135,726');
   });
 
   it('sesja wraca z pamięci, a uszkodzony zapis daje pusty ekran', () => {

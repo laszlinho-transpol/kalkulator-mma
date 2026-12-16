@@ -51,14 +51,20 @@ export interface PunktTyczenia extends ParaPol {
   kierunek: KierunekSpadku | '';
 }
 
-/** Spadek liczony z bieżącego punktu, zatwierdzany razem z nim. */
+/** Odbicie punktu od osi. Zatwierdzane razem z kilometrażem. */
 export interface SpadekSzkic {
   id: string;
   opis: string;
+  /** Procent ze znakiem. Minus = niżej od osi. */
   procent: string;
+  /** Metry ze znakiem. Minus = na lewo od osi. */
   odleglosc: string;
   kierunek: KierunekSpadku;
   swiatlo: string;
+  /** Rzędna odbicia. Zamiennie ze spadkiem: po szerokości program liczy drugie pole. */
+  rzedna: string;
+  /** Które pole wpisał użytkownik. Drugie jest wyliczone. */
+  zrodlo: 'rzedna' | 'spadek' | '';
 }
 
 export interface WierszArkusza {
@@ -116,7 +122,7 @@ export function pustaSesja(): SesjaTyczenia {
 }
 
 export function pustySpadek(id: string, opis = '', swiatlo = ''): SpadekSzkic {
-  return { id, opis, procent: '', odleglosc: '', kierunek: 'nizsza', swiatlo };
+  return { id, opis, procent: '', odleglosc: '', kierunek: 'nizsza', swiatlo, rzedna: '', zrodlo: '' };
 }
 
 export function nowySzkicOsi(id: string, kilometraz = ''): PunktTyczenia {
@@ -177,9 +183,80 @@ export function rzednaZeSwiatlem(para: ParaPol): string {
 }
 
 export function tekstSpadku(punkt: { spadek: string; kierunek: KierunekSpadku | '' }): string {
-  if (!punkt.spadek.trim()) return '—';
-  const kierunek = punkt.kierunek === 'wyzsza' ? 'wyżej' : 'niżej';
-  return `${punkt.spadek}% ${kierunek}`;
+  const znak = procentZeZnakiem(punkt.spadek, punkt.kierunek);
+  if (znak == null) return '—';
+  return tekstProcentuZLiczby(znak);
+}
+
+/** Numer stacji jak w tabeli geodety: 106+680 to 106680. */
+export function numerStacji(kilometraz: string): string {
+  const metry = metryKilometrazu(kilometraz);
+  return metry == null ? kilometraz.trim() : String(metry);
+}
+
+/** Odległość z dwoma miejscami. Minus zostaje: -3,24. */
+export function tekstOdleglosci(tekst: string): string {
+  const n = liczbaZTekstu(tekst);
+  if (n == null) return '';
+  const ujemna = n < 0;
+  return `${ujemna ? '-' : ''}${Math.abs(n).toFixed(2).replace('.', ',')}`;
+}
+
+export function tekstProcentuZLiczby(n: number): string {
+  const ujemna = n < 0;
+  return `${ujemna ? '-' : ''}${Math.abs(n).toFixed(2).replace('.', ',')}%`;
+}
+
+/** Minus = niżej od osi. Sam plus i kierunek „niżej” też schodzi w dół. */
+export function procentZeZnakiem(spadek: string, kierunek: KierunekSpadku | ''): number | null {
+  const n = liczbaZTekstu(spadek);
+  if (n == null || !spadek.trim()) return null;
+  if (n < 0) return n;
+  return kierunek === 'nizsza' ? -Math.abs(n) : Math.abs(n);
+}
+
+function tekstProcentuDoPola(n: number): string {
+  const ujemna = n < 0;
+  return `${ujemna ? '-' : ''}${Math.abs(n).toFixed(2).replace('.', ',')}`;
+}
+
+/**
+ * Odbicie: szerokość i spadek dają rzędną, a szerokość i rzędna dają spadek.
+ * Znak odległości nie zmienia wysokości, tylko stronę.
+ */
+export function uzupelnijOdbicie(s: SpadekSzkic, baza: string, zmienione: 'odleglosc' | 'procent' | 'rzedna'): SpadekSzkic {
+  const next: SpadekSzkic = { ...s };
+  if (zmienione === 'procent') {
+    next.zrodlo = 'spadek';
+    const wpisany = liczbaZTekstu(next.procent);
+    if (wpisany != null) next.kierunek = wpisany < 0 ? 'nizsza' : 'wyzsza';
+  }
+  if (zmienione === 'rzedna') next.zrodlo = 'rzedna';
+  const odl = liczbaZTekstu(next.odleglosc);
+  const bazaMm = mmZTekstuM(baza);
+  const znak = (n: number): KierunekSpadku => (n < 0 ? 'nizsza' : 'wyzsza');
+  if (odl == null || odl === 0 || bazaMm == null) {
+    if (next.zrodlo === 'spadek') {
+      const p = liczbaZTekstu(next.procent);
+      if (p != null) next.kierunek = znak(p);
+    }
+    return next;
+  }
+  const absOdl = Math.abs(odl);
+  if (next.zrodlo === 'rzedna') {
+    const h = mmZTekstuM(next.rzedna);
+    if (h == null) return next;
+    const procent = Math.round(((h - bazaMm) / 1000 / absOdl) * 10000) / 100;
+    next.procent = tekstProcentuDoPola(procent);
+    next.kierunek = znak(procent);
+    return next;
+  }
+  const signed = procentZeZnakiem(next.procent, next.kierunek);
+  if (signed == null) return next;
+  next.kierunek = znak(signed);
+  next.rzedna = tekstRzednejZMm(bazaMm + Math.round(signed * absOdl * 10));
+  next.zrodlo = next.zrodlo || 'spadek';
+  return next;
 }
 
 /** HI [m] = rzędna [m] + odczyt wstecz [mm] / 1000. Zostaje dla czytelności wzoru. */
@@ -362,7 +439,7 @@ export function punktZeSpadku(dane: {
   const odleglosc = liczbaZTekstu(dane.odleglosc);
   if (baza == null || procent == null || odleglosc == null) return null;
   if (!dane.baza.trim() || !dane.procent.trim() || !dane.odleglosc.trim()) return null;
-  const hMm = rzednaOdsadzkiMm(baza, procent, odleglosc, dane.kierunek);
+  const hMm = baza + Math.round((procentZeZnakiem(dane.procent, dane.kierunek) ?? 0) * Math.abs(odleglosc) * 10);
   const swiatlo = dane.swiatlo ?? '';
   const para = poWpisieRzednej(dane.hiMm, { ...pustaPara(), swiatlo, zrodloSwiatla: swiatlo.trim() ? 'wyliczenie' : 'puste' }, tekstRzednejZMm(hMm));
   return {
@@ -376,6 +453,39 @@ export function punktZeSpadku(dane: {
     rzedna: tekstRzednejZMm(hMm),
     zrodloRzednej: 'wyliczenie',
   };
+}
+
+/** Odbicie z własną rzędną zostawia tę rzędną. Sam spadek liczy wysokość od osi. */
+export function punktZOdbicia(s: SpadekSzkic, baza: string, hiMm: number | null, kilometraz: string): PunktTyczenia | null {
+  const odl = liczbaZTekstu(s.odleglosc);
+  if (odl == null || odl === 0 || !s.odleglosc.trim()) return null;
+  const opis = s.opis.trim() || (odl < 0 ? 'krawędź L' : 'krawędź P');
+  if (s.zrodlo === 'rzedna' && mmZTekstuM(s.rzedna) != null) {
+    const swiatlo = s.swiatlo;
+    const para = poWpisieRzednej(hiMm, { ...pustaPara(), swiatlo, zrodloSwiatla: swiatlo.trim() ? 'wyliczenie' : 'puste' }, tekstRzednej(s.rzedna));
+    return {
+      id: s.id,
+      opis,
+      kilometraz,
+      odleglosc: s.odleglosc,
+      spadek: s.procent,
+      kierunek: s.kierunek,
+      ...para,
+      rzedna: tekstRzednej(s.rzedna),
+      zrodloRzednej: 'wpis',
+    };
+  }
+  return punktZeSpadku({
+    id: s.id,
+    opis,
+    baza,
+    procent: s.procent,
+    odleglosc: s.odleglosc,
+    kierunek: s.kierunek,
+    hiMm,
+    kilometraz,
+    swiatlo: s.swiatlo,
+  });
 }
 
 export interface GrupaKilometrazu {
@@ -413,6 +523,8 @@ export function rozdzielGrupe(punkty: PunktTyczenia[]): { os: PunktTyczenia; spa
     odleglosc: p.odleglosc,
     kierunek: p.kierunek === 'wyzsza' ? 'wyzsza' as const : 'nizsza' as const,
     swiatlo: p.swiatlo,
+    rzedna: p.rzedna,
+    zrodlo: p.zrodloRzednej === 'wpis' ? 'rzedna' as const : 'spadek' as const,
   }));
   return { os, spadki };
 }
@@ -429,11 +541,13 @@ export function zatwierdzGrupe(
 ): { punkty: PunktTyczenia[]; blad: string } {
   const km = formatujKilometraz(os.kilometraz);
   if (!km) return { punkty, blad: 'Wpisz kilometraż.' };
-  const niepelny = spadki.some((s) => {
-    const cos = s.procent.trim() || s.odleglosc.trim() || s.swiatlo.trim();
-    return cos && (!s.procent.trim() || !s.odleglosc.trim() || mmZTekstuM(os.rzedna) == null);
+  const uzupelnione = spadki.map((s) => uzupelnijOdbicie(s, os.rzedna, s.zrodlo === 'rzedna' ? 'rzedna' : 'odleglosc'));
+  const niepelny = uzupelnione.some((s) => {
+    const cos = s.procent.trim() || s.odleglosc.trim() || s.rzedna.trim() || s.swiatlo.trim();
+    const maWysokosc = s.procent.trim() || s.rzedna.trim();
+    return cos && (!s.odleglosc.trim() || !maWysokosc || mmZTekstuM(os.rzedna) == null);
   });
-  if (niepelny) return { punkty, blad: 'W spadku wpisz odległość, spadek i rzędną osi.' };
+  if (niepelny) return { punkty, blad: 'W odbiciu wpisz odległość oraz spadek albo rzędną.' };
   const paraOsi = domknijRzedna(przeliczPoHi(hiMm, os));
   const osGotowa: PunktTyczenia = {
     ...os,
@@ -444,18 +558,8 @@ export function zatwierdzGrupe(
     spadek: '',
     kierunek: '',
   };
-  const zeSpadkow = spadki.flatMap((s) => {
-    const punkt = punktZeSpadku({
-      id: s.id,
-      opis: s.opis.trim() || 'str L',
-      baza: osGotowa.rzedna,
-      procent: s.procent,
-      odleglosc: s.odleglosc,
-      kierunek: s.kierunek,
-      hiMm,
-      kilometraz: km,
-      swiatlo: s.swiatlo,
-    });
+  const zeSpadkow = uzupelnione.flatMap((s) => {
+    const punkt = punktZOdbicia(s, osGotowa.rzedna, hiMm, km);
     return punkt ? [punkt] : [];
   });
   const zestaw = [osGotowa, ...zeSpadkow];
@@ -513,6 +617,90 @@ export function wierszeDoWydruku(punkty: PunktTyczenia[]): WierszWydruku[] {
   });
 }
 
+export interface KomorkaRzednej {
+  tekst: string;
+  wyliczone: boolean;
+  odczyt: string;
+  odczytWyliczony: boolean;
+}
+
+export interface BlokKrawedzi {
+  numer: string;
+  rzedne: KomorkaRzednej[];
+  odleglosci: string[];
+  spadek: string;
+}
+
+export interface WierszGeodety {
+  kilometraz: string;
+  lewa: BlokKrawedzi;
+  os: string;
+  osWyliczone: boolean;
+  osOdczyt: string;
+  osOdczytWyliczony: boolean;
+  prawa: BlokKrawedzi;
+  punkty: PunktTyczenia[];
+}
+
+const SLOTY_KRAWEDZI = 2;
+
+function pusteRzedne(n: number): KomorkaRzednej[] {
+  return Array.from({ length: n }, () => ({ tekst: '', wyliczone: false, odczyt: '', odczytWyliczony: false }));
+}
+
+function blokKrawedzi(numer: string, punkty: PunktTyczenia[], sloty: number): BlokKrawedzi {
+  const rzedne = pusteRzedne(sloty);
+  const odleglosci = Array.from({ length: sloty }, () => '');
+  punkty.slice(0, sloty).forEach((p, i) => {
+    const tekst = rzednaZeSwiatlem(p) || p.rzedna.trim();
+    rzedne[i] = {
+      tekst,
+      wyliczone: p.zrodloRzednej === 'wyliczenie' || !!p.swiatlo.trim(),
+      odczyt: p.odczyt.trim() ? dopiszZeroOdczytu(p.odczyt) : '',
+      odczytWyliczony: p.zrodloOdczytu === 'wyliczenie',
+    };
+    odleglosci[i] = tekstOdleglosci(p.odleglosc);
+  });
+  const spadki = punkty
+    .map((p) => procentZeZnakiem(p.spadek, p.kierunek))
+    .filter((n): n is number => n != null);
+  const tenSam = spadki.length > 0 && spadki.every((n) => Math.abs(n - spadki[0]) < 0.001);
+  const spadek = spadki.length === 0 ? '' : tenSam ? tekstProcentuZLiczby(spadki[0]) : spadki.map(tekstProcentuZLiczby).join(' / ');
+  return { numer, rzedne, odleglosci, spadek };
+}
+
+function stronaKrawedzi(punkty: PunktTyczenia[], lewa: boolean): PunktTyczenia[] {
+  return punkty
+    .filter((p) => {
+      const n = liczbaZTekstu(p.odleglosc);
+      if (n == null || n === 0) return false;
+      return lewa ? n < 0 : n > 0;
+    })
+    .sort((a, b) => Math.abs(liczbaZTekstu(a.odleglosc) ?? 0) - Math.abs(liczbaZTekstu(b.odleglosc) ?? 0));
+}
+
+/** Tabela jak DK25: krawędź lewa, oś pośrodku, krawędź prawa. Dwa miejsca na stronę. */
+export function tabelaGeodety(punkty: PunktTyczenia[]): WierszGeodety[] {
+  return grupyKilometrazu(punkty).map((grupa) => {
+    const os = grupa.punkty.find((p) => {
+      const n = liczbaZTekstu(p.odleglosc);
+      return !p.odleglosc.trim() || n === 0;
+    });
+    return {
+      kilometraz: grupa.kilometraz,
+      lewa: blokKrawedzi(numerStacji(grupa.kilometraz), stronaKrawedzi(grupa.punkty, true), SLOTY_KRAWEDZI),
+      os: os ? (rzednaZeSwiatlem(os) || os.rzedna.trim()) : '',
+      osWyliczone: !!os && (os.zrodloRzednej === 'wyliczenie' || !!os.swiatlo.trim()),
+      osOdczyt: os?.odczyt.trim() ? dopiszZeroOdczytu(os.odczyt) : '',
+      osOdczytWyliczony: os?.zrodloOdczytu === 'wyliczenie',
+      prawa: blokKrawedzi(numerStacji(grupa.kilometraz), stronaKrawedzi(grupa.punkty, false), SLOTY_KRAWEDZI),
+      punkty: grupa.punkty,
+    };
+  });
+}
+
+const ZNACZNIK_TYCZENIA = 'MMA-TYCZENIE ';
+
 function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
@@ -521,45 +709,166 @@ function komorka(t: string): string {
   return `<td>${escapeHtml(t)}</td>`;
 }
 
-/** Tabela do druku: kilometraż, opis, rzędna, odczyt. Nowa grupa kilometrażu ma przerwę. */
-export function htmlTyczenia(nazwa: string, punkty: PunktTyczenia[], arkusz: WierszArkusza[], hiMm: number | null): string {
-  const wiersze = wierszeDoWydruku(punkty.filter((p) => p.opis.trim() || p.rzedna.trim() || p.odczyt.trim() || p.kilometraz.trim()));
-  const body = wiersze.map((w) => `<tr class="${w.przerwaPrzed ? 'przerwa' : ''}">${[w.kilometraz, w.opis, w.rzedna, w.odczyt].map(komorka).join('')}</tr>`).join('');
-  const ark = arkusz
-    .filter((w) => w.kilometraz.trim() || w.os.rzedna.trim() || w.lewa.rzedna.trim() || w.prawa.rzedna.trim())
-    .map((w) => {
-      const odczyt = (para: ParaPol) => para.zrodloOdczytu === 'wpis' ? dopiszZeroOdczytu(para.odczyt) : (para.odczyt || '');
-      return `<tr>${[formatujKilometraz(w.kilometraz), w.os.rzedna, odczyt(w.os), w.lewa.rzedna, odczyt(w.lewa), w.prawa.rzedna, odczyt(w.prawa)].map(komorka).join('')}</tr>`;
-    })
-    .join('');
-  const tabelaArkusza = ark
-    ? `<h2>Arkusz</h2><table><thead><tr><th>Kilometraż</th><th>Oś</th><th>Odczyt</th><th>Strona L</th><th>Odczyt</th><th>Strona P</th><th>Odczyt</th></tr></thead><tbody>${ark}</tbody></table>`
-    : '';
+function komorkiBloku(blok: BlokKrawedzi, zOdczytem: boolean): string[] {
+  const pola: string[] = [blok.numer];
+  blok.rzedne.forEach((r) => {
+    pola.push(r.tekst);
+    if (zOdczytem) pola.push(r.odczyt);
+  });
+  pola.push(...blok.odleglosci, blok.spadek);
+  return pola;
+}
+
+function naglowkiBloku(zOdczytem: boolean): string[] {
+  const pola = ['Numer'];
+  for (let i = 0; i < SLOTY_KRAWEDZI; i += 1) {
+    pola.push('Rzędna');
+    if (zOdczytem) pola.push('Odczyt');
+  }
+  pola.push('Odległość od osi', 'Odległość od osi', 'Spadek %');
+  return pola;
+}
+
+/** PDF w układzie DK25: lewa krawędź, oś, prawa krawędź, jeden kilometraż w linii. */
+export function htmlTyczenia(nazwa: string, punkty: PunktTyczenia[], _arkusz: WierszArkusza[], hiMm: number | null): string {
+  const wiersze = tabelaGeodety(punkty.filter((p) => p.opis.trim() || p.rzedna.trim() || p.odczyt.trim() || p.kilometraz.trim()));
+  const zOdczytem = punkty.some((p) => p.odczyt.trim());
+  const naglowek = [
+    ...naglowkiBloku(zOdczytem),
+    'Oś',
+    ...(zOdczytem ? ['Odczyt'] : []),
+    ...naglowkiBloku(zOdczytem),
+  ];
+  const body = wiersze.map((w) => {
+    const pola = [
+      ...komorkiBloku(w.lewa, zOdczytem),
+      w.os,
+      ...(zOdczytem ? [w.osOdczyt] : []),
+      ...komorkiBloku(w.prawa, zOdczytem),
+    ];
+    return `<tr>${pola.map(komorka).join('')}</tr>`;
+  }).join('');
+  const skrot = encodeURIComponent(JSON.stringify(punkty.map((p) => ({
+    id: p.id, opis: p.opis, kilometraz: p.kilometraz, rzedna: p.rzedna, odczyt: p.odczyt,
+    odleglosc: p.odleglosc, spadek: p.spadek, kierunek: p.kierunek, swiatlo: p.swiatlo,
+  }))));
   return `<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><title>${escapeHtml(nazwa || 'Tyczenie')}</title>
 <style>
-  body { font-family: Arial, sans-serif; color: #1a1a1a; margin: 18px; }
-  h1 { font-size: 18px; margin: 0 0 4px; }
-  p { margin: 0 0 12px; }
-  table { width: 100%; border-collapse: collapse; font-size: 12px; }
-  th { background: #E8A020; color: #1a1a1a; text-align: left; padding: 6px; }
-  td { padding: 5px 6px; border-bottom: 1px solid #E5E7EB; }
-  tr.przerwa td { padding-top: 16px; }
-  h2 { font-size: 13px; margin: 18px 0 6px; }
+  body { font-family: Arial, sans-serif; color: #1a1a1a; margin: 12px; }
+  h1 { font-size: 16px; margin: 0 0 4px; }
+  p { margin: 0 0 8px; font-size: 12px; }
+  table { border-collapse: collapse; font-size: 10px; }
+  th { background: #E8A020; color: #1a1a1a; text-align: center; padding: 3px 4px; border: 1px solid #1a1a1a; }
+  td { padding: 2px 4px; border: 1px solid #1a1a1a; text-align: center; white-space: nowrap; }
+  .znacznik { font-size: 1px; color: #fff; }
 </style></head><body>
 <h1>${escapeHtml(nazwa || 'Tyczenie po rzędnych')}</h1>
 <p>Wysokość instrumentu: ${hiMm == null ? '—' : `${tekstRzednejZMm(hiMm)} m`}</p>
-<table><thead><tr><th>Kilometraż</th><th>Opis</th><th>Rzędna</th><th>Odczyt</th></tr></thead><tbody>${body}</tbody></table>
-${tabelaArkusza}
+<table>
+<thead>
+<tr><th colspan="${zOdczytem ? 8 : 6}">Krawędź lewa</th><th colspan="${zOdczytem ? 2 : 1}">Oś</th><th colspan="${zOdczytem ? 8 : 6}">Krawędź prawa</th></tr>
+<tr>${naglowek.map((t) => `<th>${escapeHtml(t)}</th>`).join('')}</tr>
+</thead>
+<tbody>${body}</tbody>
+</table>
+<p class="znacznik">${ZNACZNIK_TYCZENIA}${skrot}</p>
 </body></html>`;
 }
 
 export function tekstTyczenia(nazwa: string, punkty: PunktTyczenia[], hiMm: number | null): string {
-  const linie = [nazwa || 'Tyczenie po rzędnych', `HI: ${hiMm == null ? '—' : `${tekstRzednejZMm(hiMm)} m`}`, 'Kilometraż; Opis; Rzędna; Odczyt'];
-  for (const w of wierszeDoWydruku(punkty)) {
-    if (w.przerwaPrzed) linie.push('');
-    linie.push([w.kilometraz, w.opis, w.rzedna, w.odczyt].join('; '));
+  const linie = [nazwa || 'Tyczenie po rzędnych', `HI: ${hiMm == null ? '—' : `${tekstRzednejZMm(hiMm)} m`}`];
+  for (const w of tabelaGeodety(punkty)) {
+    const pola = [
+      ...komorkiBloku(w.lewa, false),
+      w.os,
+      ...komorkiBloku(w.prawa, false),
+    ];
+    linie.push(pola.join(' | '));
   }
   return linie.join('\n');
+}
+
+type TokenTabeli = { rodzaj: 'stacja' | 'rzedna' | 'odleglosc' | 'spadek'; tekst: string; n: number };
+
+function tokenyTabeli(tekst: string): TokenTabeli[] {
+  const znalezione = tekst.match(/-?\d+(?:[.,]\d+)?%?/g) ?? [];
+  const tokeny: TokenTabeli[] = [];
+  for (const surowy of znalezione) {
+    const procent = surowy.endsWith('%');
+    const liczba = surowy.replace('%', '').replace(',', '.');
+    const n = Number(liczba);
+    if (!Number.isFinite(n)) continue;
+    const ulamek = (liczba.split('.')[1] ?? '').length;
+    if (procent) tokeny.push({ rodzaj: 'spadek', tekst: surowy, n });
+    else if (ulamek >= 3) tokeny.push({ rodzaj: 'rzedna', tekst: surowy, n });
+    else if (ulamek === 2) tokeny.push({ rodzaj: 'odleglosc', tekst: surowy, n });
+    else if (ulamek === 0) tokeny.push({ rodzaj: 'stacja', tekst: surowy, n });
+  }
+  return tokeny;
+}
+
+function punktImportu(id: string, stacja: number, rzedna: number, odleglosc: number, spadek: number): PunktTyczenia {
+  const kierunek: KierunekSpadku = spadek < 0 ? 'nizsza' : 'wyzsza';
+  return {
+    id,
+    opis: odleglosc < 0 ? 'krawędź L' : odleglosc > 0 ? 'krawędź P' : 'Oś',
+    kilometraz: formatujKilometraz(String(stacja)),
+    odleglosc: odleglosc === 0 ? '' : tekstOdleglosci(String(odleglosc).replace('.', ',')),
+    spadek: odleglosc === 0 ? '' : tekstProcentuDoPola(spadek),
+    kierunek: odleglosc === 0 ? '' : kierunek,
+    ...pustaPara(),
+    rzedna: tekstRzednejZMm(Math.round(rzedna * 1000)),
+    zrodloRzednej: 'wpis',
+  };
+}
+
+/** Czyta wiersze DK25 albo znacznik z naszego PDF. */
+export function punktyZTekstuTabeli(tekst: string): PunktTyczenia[] {
+  const znacznik = tekst.indexOf(ZNACZNIK_TYCZENIA);
+  if (znacznik >= 0) {
+    const surowy = tekst.slice(znacznik + ZNACZNIK_TYCZENIA.length).split(/[\s<]/)[0];
+    try {
+      const dane = JSON.parse(decodeURIComponent(surowy));
+      if (Array.isArray(dane)) {
+        return dane.map((p, i) => punktZJson(p as Partial<PunktTyczenia>, i)).filter((p) => p.kilometraz.trim() || p.rzedna.trim());
+      }
+    } catch {
+      /* zostaje odczyt liczb */
+    }
+  }
+  const tokeny = tokenyTabeli(tekst);
+  const punkty: PunktTyczenia[] = [];
+  let i = 0;
+  let nr = 1;
+  const strona = (stacja: number, r1: number, r2: number, d1: number, d2: number, spadek: number) => {
+    if (d1 !== 0) punkty.push(punktImportu(`imp${nr++}`, stacja, r1, d1, spadek));
+    if (d2 !== 0) punkty.push(punktImportu(`imp${nr++}`, stacja, r2, d2, spadek));
+  };
+  while (i + 11 < tokeny.length) {
+    const wzor = ['stacja', 'rzedna', 'rzedna', 'odleglosc', 'odleglosc', 'spadek'];
+    const lewaOk = wzor.every((r, k) => tokeny[i + k]?.rodzaj === r);
+    if (!lewaOk) {
+      i += 1;
+      continue;
+    }
+    let j = i + 6;
+    let os: number | null = null;
+    if (tokeny[j]?.rodzaj === 'rzedna' && tokeny[j + 1]?.rodzaj === 'stacja') {
+      os = tokeny[j].n;
+      j += 1;
+    }
+    const prawaOk = wzor.every((r, k) => tokeny[j + k]?.rodzaj === r);
+    if (!prawaOk) {
+      i += 1;
+      continue;
+    }
+    const stacja = tokeny[i].n;
+    strona(stacja, tokeny[i + 1].n, tokeny[i + 2].n, tokeny[i + 3].n, tokeny[i + 4].n, tokeny[i + 5].n);
+    if (os != null) punkty.push(punktImportu(`imp${nr++}`, stacja, os, 0, 0));
+    strona(stacja, tokeny[j + 1].n, tokeny[j + 2].n, tokeny[j + 3].n, tokeny[j + 4].n, tokeny[j + 5].n);
+    i = j + 6;
+  }
+  return punkty;
 }
 
 function zrodloZ(z: unknown): ZrodloPola {
@@ -596,6 +905,8 @@ function spadekZ(x: unknown, i: number): SpadekSzkic | null {
     odleglosc: typeof o.odleglosc === 'string' ? o.odleglosc : '',
     kierunek: o.kierunek === 'wyzsza' ? 'wyzsza' : 'nizsza',
     swiatlo: typeof o.swiatlo === 'string' ? o.swiatlo : '',
+    rzedna: typeof o.rzedna === 'string' ? o.rzedna : '',
+    zrodlo: o.zrodlo === 'rzedna' || o.zrodlo === 'spadek' ? o.zrodlo : '',
   };
 }
 
