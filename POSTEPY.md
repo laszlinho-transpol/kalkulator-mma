@@ -959,3 +959,25 @@ Arkusz tyczenia wczytuje zapis albo PDF z dysku. Reper i odczyt dają wysokość
 
 Zostaje przykład: 102,580 m i odczyt 1869 mm, a punkt 102,595 m daje 1854 mm. Podstawowy to nadal jeden punkt. Sesja nie ginie po cofnięciu.
 
+---
+
+## ETAP 32 – Nazwy jako kolumny i pytanie przy wyjściu (1.8.85)
+**Data:** 2026-12-17
+**Status:** ✅ UKOŃCZONY
+**Branch:** `cursor/kalkulator-mma-tyczenie-rzednych-0a0b`
+**Wersja aplikacji:** 1.8.85
+
+Zaawansowany nie ma już okna odczytu. Tu powstaje tylko arkusz na później.
+
+Domyślne nazwy to tylko oś, str L i str P. Resztę użytkownik dodaje sam. Okienka na start są puste.
+
+Wyjście wstecz albo na ekran główny pyta, czy zapisać. Bez zapisu ponowne wejście jest puste. Zapisane pliki zostają.
+
+Po dodaniu punktu pierwsza kolumna to Kilometraż, zapis jak 0+000. Kilka punktów tego samego kilometrażu ma ten kilometraż raz, w pierwszej kolumnie całego wiersza.
+
+Nazwy są nagłówkami kolumn. Domyślnie str L, oś, str P. Nie ma napisów „Krawędź lewa” ani „Krawędź prawa”. Nowe odbicie z nową nazwą, na przykład linka, dokłada kolumny z rzędną i spadkiem na lewo albo prawo od osi, według tego, czy jest dalej od osi niż str L albo str P.
+
+W arkuszu tyczenia każdą kolumnę chowa się osobno. Wyłączenie spadku po prawej nie chowa spadku po lewej. Kolumna, w której każdy wiersz jest pusty, chowa się sama, ale da się ją odkryć. PDF bierze tylko kolumny aktualnie widoczne.
+
+Zostaje Wyczyść z pytaniem, odbicie punktu, PDF z dysku, podświetlenie komórki i wiersza. Przykład: 102,580 m i odczyt 1869 mm, a punkt 102,595 m daje 1854 mm.
+

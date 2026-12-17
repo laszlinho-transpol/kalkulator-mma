@@ -2,9 +2,9 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   dopiszZeroOdczytu, formatujKilometraz, hiZPol, htmlTyczenia, odczytajSesje, ostatniKilometraz,
-  grupyKilometrazu, poWpisieOdczytu, poWpisieRzednej, poWpisieSwiatla, przeliczPoHi, punktZeSpadku, pustaPara, pustaSesja,
+  grupyKilometrazu, kolejnoscKolumn, poWpisieOdczytu, poWpisieRzednej, poWpisieSwiatla, przeliczPoHi, punktZeSpadku, pustaPara, pustaSesja, sesjaMaDane,
   pustyPunkt, pustySpadek, punktyZTekstuTabeli, rozdzielGrupe, rzednaOdsadzkiMm, rzednaZeSwiatlem, tabelaGeodety,
-  tekstOdczytuMm, tekstRzednej, uzupelnijOdbicie, widokRoznicy, wierszeDoWydruku, wysokoscInstrumentuM,
+  tekstOdczytuMm, tekstRzednej, ukladTabeli, uzupelnijOdbicie, widokRoznicy, wierszeDoWydruku, wysokoscInstrumentuM,
   zatwierdzGrupe, type PunktTyczenia,
 } from './tyczenieRzednych';
 
@@ -148,7 +148,8 @@ describe('tyczenie po rzędnych', () => {
     const html = htmlTyczenia('Poranek', wiersze.map((w, i) => punkt({
       id: String(i), opis: w.opis, kilometraz: w.kilometraz, rzedna: w.rzedna, odczyt: w.odczyt,
     })), [], HI);
-    assert.match(html, /Krawędź lewa/);
+    assert.match(html, /Kilometraż/);
+    assert.doesNotMatch(html, /Krawędź lewa/);
     assert.match(html, /96,510 m/);
     assert.match(html, /MMA-TYCZENIE/);
   });
@@ -160,20 +161,48 @@ describe('tyczenie po rzędnych', () => {
     ].join('\n');
     const punkty = punktyZTekstuTabeli(tekst);
     const tabela = tabelaGeodety(punkty);
-    assert.equal(tabela[0].lewa.numer, '106680');
-    assert.deepEqual(tabela[0].lewa.rzedne.map((r) => r.tekst), ['135,125', '135,125']);
-    assert.deepEqual(tabela[0].lewa.odleglosci, ['-3,24', '-3,74']);
-    assert.equal(tabela[0].lewa.spadek, '2,00%');
-    assert.equal(tabela[0].os, '');
-    assert.deepEqual(tabela[0].prawa.odleglosci, ['3,04', '3,80']);
-    assert.equal(tabela[0].prawa.rzedne[0].tekst, '135,650');
-    assert.equal(tabela[1].lewa.numer, '107570');
-    assert.deepEqual(tabela[1].lewa.odleglosci, ['-3,50', '-4,00']);
-    assert.equal(tabela[1].prawa.rzedne[1].tekst, '132,123');
-    assert.equal(tabela[1].prawa.spadek, '2,00%');
+    assert.equal(tabela.length, 2);
+    assert.equal(tabela[0].kilometraz, '106+680');
+    assert.equal(tabela[1].kilometraz, '107+570');
+    assert.equal(tabela[0].komorki['str L'].rzedna, '135,125');
+    assert.equal(tabela[0].komorki['str L'].spadek, '2,00%');
+    assert.equal(tabela[0].komorki['-3,74'].rzedna, '135,125');
+    assert.equal(tabela[0].komorki['str P'].rzedna, '135,650');
+    assert.equal(tabela[0].komorki['3,80'].spadek, '2,00%');
+    assert.equal(tabela[1].komorki['str P'].rzedna, '132,123');
+    const kolejnosc = kolejnoscKolumn(punkty.filter((p) => p.kilometraz === '106+680')).map((k) => k.nazwa);
+    assert.deepEqual(kolejnosc[0], '-3,74');
+    assert.ok(kolejnosc.indexOf('-3,74') < kolejnosc.indexOf('str L'));
+    assert.ok(kolejnosc.indexOf('str L') < kolejnosc.indexOf('oś'));
+    assert.ok(kolejnosc.indexOf('oś') < kolejnosc.indexOf('str P'));
+    assert.ok(kolejnosc.indexOf('str P') < kolejnosc.indexOf('3,80'));
     const zHtml = punktyZTekstuTabeli(htmlTyczenia('DK25', punkty, [], null));
     assert.equal(zHtml.length, punkty.length);
     assert.equal(zHtml[0].kilometraz, '106+680');
+    const html = htmlTyczenia('DK25', punkty, [], null);
+    assert.match(html, /Kilometraż/);
+    assert.doesNotMatch(html.split('MMA-TYCZENIE')[0], /Krawędź/);
+    const linka = [
+      punkt({ id: 'os', opis: 'oś', kilometraz: '0', rzedna: '100,000', odleglosc: '' }),
+      punkt({ id: 'l', opis: 'str L', kilometraz: '0', rzedna: '99,930', odleglosc: '-3,50', spadek: '2', kierunek: 'nizsza' }),
+      punkt({ id: 'k', opis: 'linka', kilometraz: '0', rzedna: '99,900', odleglosc: '-5,00', spadek: '2', kierunek: 'nizsza' }),
+      punkt({ id: 'p', opis: 'str P', kilometraz: '0', rzedna: '100,070', odleglosc: '3,50', spadek: '2', kierunek: 'wyzsza' }),
+    ];
+    const nazwy = kolejnoscKolumn(linka).map((k) => k.nazwa);
+    assert.deepEqual(nazwy, ['linka', 'str L', 'oś', 'str P']);
+    assert.equal(tabelaGeodety(linka)[0].kilometraz, '0+000');
+    const ukryty = ukladTabeli(linka, { arkusz: true, wybor: { 'str P|spadek': false } });
+    assert.ok(ukryty.widoczne.some((k) => k.klucz === 'str L|spadek'));
+    assert.ok(!ukryty.widoczne.some((k) => k.klucz === 'str P|spadek'));
+    const pustaOs = ukladTabeli(linka, { arkusz: true });
+    assert.ok(!pustaOs.widoczne.some((k) => k.klucz === 'oś|spadek'));
+    const odkryta = ukladTabeli(linka, { arkusz: true, wybor: { 'oś|spadek': true } });
+    assert.ok(odkryta.widoczne.some((k) => k.klucz === 'oś|spadek'));
+    const pdf = htmlTyczenia('Arkusz', linka, [], null, { arkusz: true, wybor: { 'str P|spadek': false } });
+    const tabelaHtml = pdf.split('MMA-TYCZENIE')[0];
+    assert.match(tabelaHtml, /str L/);
+    assert.equal((tabelaHtml.match(/Spadek %/g) ?? []).length, 2);
+    assert.equal(sesjaMaDane(pustaSesja()), false);
     const zRzędnej = uzupelnijOdbicie({ ...pustySpadek('s'), odleglosc: '-3,50', rzedna: '102,510', zrodlo: 'rzedna' }, '102,580', 'rzedna');
     assert.equal(zRzędnej.procent, '-2,00');
     assert.equal(zRzędnej.kierunek, 'nizsza');
@@ -189,7 +218,8 @@ describe('tyczenie po rzędnych', () => {
     const zPowrotem = odczytajSesje(JSON.stringify(sesja));
     assert.equal(zPowrotem.rzednaRepera, '95,260');
     assert.equal(zPowrotem.tryb, 'zaawansowany');
-    assert.deepEqual(zPowrotem.nazwy.slice(0, 3).map((n) => n.tekst), ['Oś', 'str L', 'str P']);
+    assert.deepEqual(zPowrotem.nazwy.map((n) => n.tekst), ['oś', 'str L', 'str P']);
+    assert.equal(zPowrotem.szkic, null);
     const stary = odczytajSesje(JSON.stringify({
       tryb: 'zaawansowany',
       rzednaRepera: '102,580',
@@ -197,8 +227,8 @@ describe('tyczenie po rzędnych', () => {
       nazwy: ['Oś', 'Strona L'],
     }));
     assert.equal(stary.punkty[0].odleglosc, '');
-    assert.equal(stary.nazwy[0].tekst, 'Oś');
-    assert.ok(stary.nazwy.some((n) => n.tekst === 'str L'));
+    assert.deepEqual(stary.nazwy.map((n) => n.tekst), ['oś', 'str L', 'str P']);
+    assert.ok(!stary.nazwy.some((n) => n.tekst === 'Strona L'));
     assert.equal(odczytajSesje('nie-json').tryb, 'podstawowy');
   });
 });

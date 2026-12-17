@@ -15,14 +15,15 @@ import {
 import {
   PoleLiczby, StrefaKlawiatury, useAktywnaStrefa, usePrzewijanieDoStref, zamknijKlawiature,
 } from '../../../src/components/geodezja/KlawiaturaLiczb';
+import { doMenuGlownego } from '../../../src/budzet/nawigacja';
 import { udostepnijHtmlJakoPdf } from '../../../src/eksport/udostepnijPdf';
 import { wybierzPdfTyczenia } from '../../../src/utils/tyczeniePdf';
 import { TYPOGRAFIA } from '../../../src/constants/styl';
 import {
   domknijRzedna, dopiszZeroOdczytu, formatujKilometraz, hiZPol, htmlTyczenia, kilometrazDoEdycji,
   nowySzkicOsi, odczytajSesje, odczytajZapiski, poWpisieOdczytu, poWpisieRzednej, poWpisieSwiatla,
-  przeliczPoHi, pustaPara, pustaSesja, pustySpadek, rozdzielGrupe, rzednaZeSwiatlem, tabelaGeodety, tekstRzednej,
-  tekstRzednejZMm, tekstTyczenia, uzupelnijOdbicie, widokRoznicy, zatwierdzGrupe,
+  przeliczPoHi, pustaPara, pustaSesja, pustySpadek, rozdzielGrupe, rzednaZeSwiatlem, sesjaMaDane, tekstRzednej,
+  tekstRzednejZMm, tekstTyczenia, ukladTabeli, uzupelnijOdbicie, widokRoznicy, zatwierdzGrupe,
   type NazwaTyczenia, type ParaPol, type PunktTyczenia, type SesjaTyczenia, type SpadekSzkic, type TrybTyczenia, type ZapisekTyczenia,
 } from '../../../src/utils/tyczenieRzednych';
 
@@ -104,6 +105,9 @@ export default function TyczenieRzednychScreen() {
   const [rozwiniete, setRozwiniete] = useState<string[]>([]);
   const [rozwinieteArkusz, setRozwinieteArkusz] = useState<string[]>([]);
   const [pytanie, setPytanie] = useState<'' | TrybTyczenia>('');
+  const [pytanieWyjscia, setPytanieWyjscia] = useState<'' | 'wstecz' | 'menu'>('');
+  const [wyborKolumn, setWyborKolumn] = useState<Record<string, boolean>>({});
+  const blokujZapis = useRef(false);
 
   useEffect(() => {
     let zyje = true;
@@ -122,7 +126,7 @@ export default function TyczenieRzednychScreen() {
   }, []);
 
   useEffect(() => {
-    if (gotowe) void AsyncStorage.setItem(KLUCZ_SESJI, JSON.stringify(sesja));
+    if (gotowe && !blokujZapis.current) void AsyncStorage.setItem(KLUCZ_SESJI, JSON.stringify(sesja));
   }, [sesja, gotowe]);
 
   useEffect(() => {
@@ -188,7 +192,7 @@ export default function TyczenieRzednychScreen() {
     if (pytanie === 'podstawowy') {
       setSesja((s) => ({ ...s, punkt: pustaPara(), rzednaRepera: '', odczytRepera: '' }));
     } else if (pytanie === 'zaawansowany') {
-      setSesja((s) => ({ ...s, punkty: [], szkic: nowySzkicOsi(nowyId('p')), spadki: [] }));
+      setSesja((s) => ({ ...s, punkty: [], szkic: null, spadki: [] }));
       setBladGrupy('');
     } else if (pytanie === 'arkusz') {
       setSesja((s) => ({ ...s, arkuszPunkty: [], szkicArkusz: null, spadkiArkusz: [], arkuszZapisId: '' }));
@@ -310,7 +314,9 @@ export default function TyczenieRzednychScreen() {
     setKomunikat(`Zapisane: ${z.nazwa}.`);
   };
 
-  const html = () => htmlTyczenia(nazwaZapisu, punktyDoWydruku(), [], hi);
+  const opcjeTabeli = () => (sesja.tryb === 'arkusz' ? { arkusz: true, wybor: wyborKolumn } : {});
+
+  const html = () => htmlTyczenia(nazwaZapisu, punktyDoWydruku(), [], hi, opcjeTabeli());
 
   const drukuj = async () => {
     try {
@@ -323,7 +329,7 @@ export default function TyczenieRzednychScreen() {
 
   const wyslij = async () => {
     const temat = nazwaZapisu.trim() ? `Tyczenie ${nazwaZapisu.trim()}` : 'Tyczenie po rzędnych';
-    const tresc = tekstTyczenia(nazwaZapisu.trim(), punktyDoWydruku(), hi);
+    const tresc = tekstTyczenia(nazwaZapisu.trim(), punktyDoWydruku(), hi, opcjeTabeli());
     try {
       if (Platform.OS === 'web') {
         if (typeof document !== 'undefined') {
@@ -346,15 +352,46 @@ export default function TyczenieRzednychScreen() {
     }
   };
 
+  const opusc = async (zapis: boolean) => {
+    const dokad = pytanieWyjscia;
+    setPytanieWyjscia('');
+    if (!zapis) {
+      blokujZapis.current = true;
+      await AsyncStorage.setItem(KLUCZ_SESJI, JSON.stringify(pustaSesja()));
+    } else {
+      await AsyncStorage.setItem(KLUCZ_SESJI, JSON.stringify(sesja));
+    }
+    if (dokad === 'menu') doMenuGlownego();
+    else router.back();
+  };
+
+  const wyjdz = (dokad: 'wstecz' | 'menu') => {
+    if (!sesjaMaDane(sesja)) {
+      if (dokad === 'menu') doMenuGlownego();
+      else router.back();
+      return;
+    }
+    setPytanieWyjscia(dokad);
+  };
+
   return (
     <View style={[styles.ekran, { backgroundColor: theme.colors.background }]}>
       <AppHeader
         tytul="Tyczenie po rzędnych"
         podtytul="Odczyt łaty z projektu"
-        lewy={{ tekst: '‹ Wstecz', onPress: () => router.back() }}
+        lewy={{ tekst: '‹ Wstecz', onPress: () => wyjdz('wstecz') }}
+        menuPress={() => wyjdz('menu')}
         zasada={ZASADA}
       />
       <ScrollView ref={przewijanie} contentContainerStyle={[styles.tresc, { paddingBottom: insets.bottom + 24 }]} keyboardShouldPersistTaps="handled">
+        {pytanieWyjscia ? (
+          <Sekcja tytul="Wyjście" info="Zapis zostawia ten arkusz na później. Bez zapisu następne wejście jest puste. Pliki z listy zostają.">
+            <Text style={{ color: theme.colors.text, fontWeight: '800' }}>Zapisać ten arkusz przed wyjściem?</Text>
+            <Przycisk tekst="Zapisz" onPress={() => { void opusc(true); }} accessibilityLabel="Zapisz przed wyjściem" />
+            <Przycisk tekst="Bez zapisu" wariant="niebezpieczny" onPress={() => { void opusc(false); }} accessibilityLabel="Wyjdź bez zapisu" />
+            <Przycisk tekst="Anuluj" wariant="drugi" onPress={() => setPytanieWyjscia('')} accessibilityLabel="Anuluj wyjście" />
+          </Sekcja>
+        ) : null}
         <ZasadaDzialania
           klucz={ZASADA}
           slajdy={[
@@ -376,12 +413,12 @@ export default function TyczenieRzednychScreen() {
                   <WycinekPola etykieta="Opis" wartosc="Oś" aktywne />
                 </WycinekWiersz>
               ),
-              opis: '**Zaawansowany** buduje arkusz bez repera. Przy punkcie podajesz kilometraż. Domyślna nazwa to **Oś**. **Odbicie punktu** bierze odległość ze znakiem: minus na lewo, plus na prawo.',
+              opis: '**Zaawansowany** buduje arkusz bez repera i bez odczytu. Okienka na start są puste. Nazwy to **oś**, **str L** i **str P**. Resztę dodajesz sam.',
             },
             {
               tytul: 'Spadek i arkusz tyczenia',
               rysunek: <WycinekWyniku etykieta="Odczyt" wartosc="1854 mm" />,
-              opis: 'Spadek ujemny jest niżej od osi, dodatni wyżej. Możesz wpisać rzędną, a po szerokości program sam liczy spadek. Tabela ma krawędź lewą, oś i krawędź prawą. **Arkusz tyczenia** wczytuje zapis albo PDF i dokłada odczyt łaty.',
+              opis: 'Spadek ujemny jest niżej od osi, dodatni wyżej. Tabela ma kilometraż raz, a nazwy są nagłówkami: str L, oś, str P. Nowa nazwa dalej od osi dokłada kolumny z lewej albo z prawej. Wyjście pyta, czy zapisać.',
             },
           ]}
         />
@@ -493,6 +530,8 @@ export default function TyczenieRzednychScreen() {
             onPdf={drukuj}
             onMail={wyslij}
             onPdfZDysku={wczytajPdf}
+            wyborKolumn={wyborKolumn}
+            onWyborKolumn={setWyborKolumn}
             pytanie={pytanie === 'arkusz'}
             onPytanie={() => setPytanie('arkusz')}
             onTak={wyczyscZakladke}
@@ -593,6 +632,7 @@ export default function TyczenieRzednychScreen() {
                 widokStrefy={widokStrefy}
                 blad={bladGrupy}
                 moznaUsunac={sesja.punkty.some((p) => formatujKilometraz(p.kilometraz) === formatujKilometraz(sesja.szkic?.kilometraz ?? ''))}
+                pokazOdczyt={false}
                 onZmien={(szkic) => setSesja((s) => ({ ...s, szkic }))}
                 onSpadki={(spadki) => setSesja((s) => ({ ...s, spadki }))}
                 onDodajNazwe={() => setMenedzer(true)}
@@ -713,28 +753,30 @@ function PytanieCzyszczenia({ widoczne, onTak, onNie }: { widoczne: boolean; onT
   );
 }
 
-type KolumnyTabeli = { numer: boolean; rzedna: boolean; odczyt: boolean; odleglosc: boolean; spadek: boolean; os: boolean };
-
-const KOLUMNY_START: KolumnyTabeli = { numer: true, rzedna: true, odczyt: true, odleglosc: true, spadek: true, os: true };
-
 function TabelaGeodety({
-  punkty, ukrytyKm, zOdczytem, onEdytuj,
+  punkty, ukrytyKm, zOdczytem, wybor, onWybor, onEdytuj,
 }: {
   punkty: PunktTyczenia[];
   ukrytyKm: string;
   zOdczytem: boolean;
+  wybor?: Record<string, boolean>;
+  onWybor?: (wybor: Record<string, boolean>) => void;
   onEdytuj: (punkty: PunktTyczenia[]) => void;
 }) {
   const theme = useMotyw();
-  const [kolumny, setKolumny] = useState<KolumnyTabeli>(KOLUMNY_START);
   const [zaznaczenie, setZaznaczenie] = useState('');
-  const wiersze = tabelaGeodety(punkty).filter((w) => w.kilometraz !== ukrytyKm);
+  const opcje = { arkusz: zOdczytem, wybor };
+  const uklad = ukladTabeli(punkty, opcje);
+  const wiersze = uklad.wiersze.filter((w) => w.kilometraz !== ukrytyKm);
   if (wiersze.length === 0) return null;
-  const przelacz = (klucz: keyof KolumnyTabeli) => setKolumny((k) => ({ ...k, [klucz]: !k[klucz] }));
-  const pokazOdczyt = zOdczytem && kolumny.odczyt;
+  const widoczne = uklad.widoczne;
+  const przelacz = (klucz: string, teraz: boolean) => {
+    if (!onWybor) return;
+    onWybor({ ...(wybor ?? {}), [klucz]: !teraz });
+  };
   const komorka = (klucz: string, tekst: string, wyliczone: boolean, szerokosc: number) => {
     const aktywna = zaznaczenie === klucz;
-    const wiersz = zaznaczenie.startsWith(klucz.split('|')[0] + '|') && !aktywna;
+    const wiersz = zaznaczenie.startsWith(`${klucz.split('|')[0]}|`) && !aktywna;
     return (
       <Pressable
         key={klucz}
@@ -763,100 +805,70 @@ function TabelaGeodety({
       </Pressable>
     );
   };
-  const naglowek = (klucz: string, tekst: string, szerokosc: number) => (
-    <View key={klucz} style={{ width: szerokosc, minHeight: 32, justifyContent: 'center', paddingHorizontal: 2, borderRightWidth: 1, borderBottomWidth: 1, borderColor: theme.colors.border, backgroundColor: `${theme.colors.primary}33` }}>
-      <Text style={{ textAlign: 'center', fontSize: 10, fontWeight: '800', color: theme.colors.text }}>{tekst}</Text>
+  const naglowek = (klucz: string, tekst: string, szerokosc: number, duzy = false) => (
+    <View key={klucz} style={{ width: szerokosc, minHeight: duzy ? 24 : 32, justifyContent: 'center', paddingHorizontal: 2, borderRightWidth: 1, borderBottomWidth: 1, borderColor: theme.colors.border, backgroundColor: duzy ? theme.colors.card : `${theme.colors.primary}33` }}>
+      <Text style={{ textAlign: 'center', fontSize: duzy ? 11 : 10, fontWeight: '800', color: theme.colors.text }}>{tekst}</Text>
     </View>
   );
-  const szerBoku = (kolumny.numer ? 64 : 0) + (kolumny.rzedna ? 144 : 0) + (pokazOdczyt ? 104 : 0) + (kolumny.odleglosc ? 156 : 0) + (kolumny.spadek ? 64 : 0);
-  const szerOsi = (kolumny.os ? 72 : 0) + (pokazOdczyt && kolumny.os ? 52 : 0);
-  const grupa = (klucz: string, tekst: string, szerokosc: number) => (
-    szerokosc > 0 ? (
-      <View key={klucz} style={{ width: szerokosc, minHeight: 22, justifyContent: 'center', borderRightWidth: 1, borderBottomWidth: 1, borderColor: theme.colors.border, backgroundColor: theme.colors.card }}>
-        <Text style={{ textAlign: 'center', fontSize: 11, fontWeight: '800', color: theme.colors.text }}>{tekst}</Text>
-      </View>
-    ) : null
-  );
-  const naglowkiBoku = (bok: string) => [
-    kolumny.numer ? naglowek(`${bok}-numer`, 'Numer', 64) : null,
-    kolumny.rzedna ? naglowek(`${bok}-h0`, 'Rzędna', 72) : null,
-    pokazOdczyt ? naglowek(`${bok}-o0`, 'Odczyt', 52) : null,
-    kolumny.rzedna ? naglowek(`${bok}-h1`, 'Rzędna', 72) : null,
-    pokazOdczyt ? naglowek(`${bok}-o1`, 'Odczyt', 52) : null,
-    kolumny.odleglosc ? naglowek(`${bok}-d0`, 'Odległość od osi', 78) : null,
-    kolumny.odleglosc ? naglowek(`${bok}-d1`, 'Odległość od osi', 78) : null,
-    kolumny.spadek ? naglowek(`${bok}-s`, 'Spadek %', 64) : null,
-  ];
-  const przyciski: Array<[keyof KolumnyTabeli, string]> = [
-    ['numer', 'Numer'],
-    ['rzedna', 'Rzędne'],
-    ...(zOdczytem ? [['odczyt', 'Odczyty'] as [keyof KolumnyTabeli, string]] : []),
-    ['odleglosc', 'Odległość'],
-    ['spadek', 'Spadek'],
-    ['os', 'Oś'],
-  ];
+  const szer = (pole: string) => (pole === 'odczyt' ? 56 : pole === 'spadek' ? 68 : 78);
+  const grupy: { nazwa: string; kolumny: typeof widoczne }[] = [];
+  for (const kol of widoczne) {
+    const ostatnia = grupy[grupy.length - 1];
+    if (ostatnia && ostatnia.nazwa === kol.nazwa) ostatnia.kolumny.push(kol);
+    else grupy.push({ nazwa: kol.nazwa, kolumny: [kol] });
+  }
   return (
     <View style={{ gap: 8 }}>
-      {zOdczytem ? (
+      {zOdczytem && onWybor ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-          {przyciski.map(([klucz, nazwa]) => (
-            <Przycisk
-              key={klucz}
-              maly
-              tekst={kolumny[klucz] ? nazwa : `Pokaż ${nazwa}`}
-              wariant={kolumny[klucz] ? 'glowny' : 'drugi'}
-              onPress={() => przelacz(klucz)}
-              accessibilityLabel={kolumny[klucz] ? `Ukryj kolumnę ${nazwa}` : `Pokaż kolumnę ${nazwa}`}
-            />
-          ))}
+          {uklad.definicje.map((kol) => {
+            const wlaczona = widoczne.some((w) => w.klucz === kol.klucz);
+            const nazwa = `${kol.etykieta} ${kol.nazwa}`;
+            return (
+              <Przycisk
+                key={kol.klucz}
+                maly
+                tekst={wlaczona ? nazwa : `Pokaż ${nazwa}`}
+                wariant={wlaczona ? 'glowny' : 'drugi'}
+                onPress={() => przelacz(kol.klucz, wlaczona)}
+                accessibilityLabel={wlaczona ? `Ukryj kolumnę ${nazwa}` : `Pokaż kolumnę ${nazwa}`}
+              />
+            );
+          })}
         </ScrollView>
       ) : null}
       <ScrollView horizontal showsHorizontalScrollIndicator keyboardShouldPersistTaps="handled">
         <View>
           <View style={styles.pasTabeli}>
-            {grupa('g-L', 'Krawędź lewa', szerBoku)}
-            {grupa('g-os', 'Oś', szerOsi)}
-            {grupa('g-P', 'Krawędź prawa', szerBoku)}
+            {naglowek('km-g', 'Kilometraż', 78, true)}
+            {grupy.map((g) => naglowek(`g-${g.nazwa}`, g.nazwa, g.kolumny.reduce((s, k) => s + szer(k.pole), 0), true))}
             <View style={{ width: 40 }} />
           </View>
           <View style={styles.pasTabeli}>
-            {naglowkiBoku('L')}
-            {kolumny.os ? naglowek('os', 'Oś', 72) : null}
-            {pokazOdczyt && kolumny.os ? naglowek('os-o', 'Odczyt', 52) : null}
-            {naglowkiBoku('P')}
+            {naglowek('km-p', '', 78)}
+            {widoczne.map((k) => naglowek(`${k.klucz}-h`, k.etykieta, szer(k.pole)))}
             <View style={{ width: 40 }} />
           </View>
-          {wiersze.map((wiersz) => {
-            const id = wiersz.kilometraz;
-            const polaLewa = (bok: 'L' | 'P', blok: typeof wiersz.lewa) => [
-              kolumny.numer ? komorka(`${id}|${bok}|numer`, blok.numer, false, 64) : null,
-              kolumny.rzedna ? komorka(`${id}|${bok}|h0`, blok.rzedne[0]?.tekst ?? '', !!blok.rzedne[0]?.wyliczone, 72) : null,
-              pokazOdczyt ? komorka(`${id}|${bok}|o0`, blok.rzedne[0]?.odczyt ?? '', !!blok.rzedne[0]?.odczytWyliczony, 52) : null,
-              kolumny.rzedna ? komorka(`${id}|${bok}|h1`, blok.rzedne[1]?.tekst ?? '', !!blok.rzedne[1]?.wyliczone, 72) : null,
-              pokazOdczyt ? komorka(`${id}|${bok}|o1`, blok.rzedne[1]?.odczyt ?? '', !!blok.rzedne[1]?.odczytWyliczony, 52) : null,
-              kolumny.odleglosc ? komorka(`${id}|${bok}|d0`, blok.odleglosci[0] ?? '', false, 78) : null,
-              kolumny.odleglosc ? komorka(`${id}|${bok}|d1`, blok.odleglosci[1] ?? '', false, 78) : null,
-              kolumny.spadek ? komorka(`${id}|${bok}|s`, blok.spadek, false, 64) : null,
-            ];
-            return (
-              <View key={id} style={styles.pasTabeli}>
-                {polaLewa('L', wiersz.lewa)}
-                {kolumny.os ? komorka(`${id}|os`, wiersz.os, wiersz.osWyliczone, 72) : null}
-                {pokazOdczyt && kolumny.os ? komorka(`${id}|os-o`, wiersz.osOdczyt, wiersz.osOdczytWyliczony, 52) : null}
-                {polaLewa('P', wiersz.prawa)}
-                <PrzyciskIkony ikona="edytuj" accessibilityLabel={`Edytuj ${wiersz.kilometraz}`} onPress={() => onEdytuj(wiersz.punkty)} />
-              </View>
-            );
-          })}
+          {wiersze.map((wiersz) => (
+            <View key={wiersz.kilometraz} style={styles.pasTabeli}>
+              {komorka(`${wiersz.kilometraz}|km`, wiersz.kilometraz, false, 78)}
+              {widoczne.map((k) => {
+                const kom = wiersz.komorki[k.nazwa];
+                const tekst = k.pole === 'rzedna' ? kom?.rzedna ?? '' : k.pole === 'odczyt' ? kom?.odczyt ?? '' : kom?.spadek ?? '';
+                const wyliczone = k.pole === 'rzedna' ? !!kom?.rzednaWyliczona : k.pole === 'odczyt' ? !!kom?.odczytWyliczony : false;
+                return komorka(`${wiersz.kilometraz}|${k.klucz}`, tekst, wyliczone, szer(k.pole));
+              })}
+              <PrzyciskIkony ikona="edytuj" accessibilityLabel={`Edytuj ${wiersz.kilometraz}`} onPress={() => onEdytuj(wiersz.punkty)} />
+            </View>
+          ))}
         </View>
       </ScrollView>
     </View>
   );
 }
 
-
 function EdytorGrupy({
-  punkt, spadki, hi, nazwy, przedrostek, widokStrefy, blad, moznaUsunac,
+  punkt, spadki, hi, nazwy, przedrostek, widokStrefy, blad, moznaUsunac, pokazOdczyt,
   onZmien, onSpadki, onDodajNazwe, onGotowe, onZamknij, onUsun, nowySpadekId,
 }: {
   punkt: PunktTyczenia;
@@ -867,6 +879,7 @@ function EdytorGrupy({
   widokStrefy: (nazwa: string) => (v: View | null) => void;
   blad: string;
   moznaUsunac: boolean;
+  pokazOdczyt: boolean;
   onZmien: (punkt: PunktTyczenia) => void;
   onSpadki: (spadki: SpadekSzkic[]) => void;
   onDodajNazwe: () => void;
@@ -881,7 +894,7 @@ function EdytorGrupy({
     onSpadki([...spadki, pustySpadek(nowySpadekId())]);
   };
   return (
-    <Sekcja tytul={punkt.opis || 'Punkt'} info="Kilometraż jest wymagany. Domyślna nazwa to Oś. Odbicie: minus w odległości to lewo, plus to prawo. Minus w spadku to niżej od osi.">
+    <Sekcja tytul={punkt.opis || 'Punkt'} info="Kilometraż jest wymagany. Nazwy: oś, str L, str P. Odbicie: minus w odległości to lewo, plus to prawo. Minus w spadku to niżej od osi.">
       <NazwyWiersz nazwy={nazwy} wybrana={punkt.opis} onWybierz={(opis) => onZmien({ ...punkt, opis })} onDodaj={onDodajNazwe} />
       <BlokLiczb strefa={`${przedrostek}-km`} widokStrefy={widokStrefy}>
         <PoleLiczby
@@ -917,16 +930,18 @@ function EdytorGrupy({
           accessibilityLabel={`Światło ${punkt.opis || punkt.id}`}
         />
       </BlokLiczb>
-      <BlokLiczb strefa={`${przedrostek}-odczyt`} widokStrefy={widokStrefy}>
-        <PoleLiczby
-          etykieta="Odczyt"
-          value={punkt.odczyt}
-          wyliczone={punkt.zrodloOdczytu === 'wyliczenie'}
-          onChangeText={(odczyt) => onZmien({ ...punkt, ...poWpisieOdczytu(hi, punkt, odczyt) })}
-          jednostka="mm"
-          accessibilityLabel={`Odczyt ${punkt.opis || punkt.id}`}
-        />
-      </BlokLiczb>
+      {pokazOdczyt ? (
+        <BlokLiczb strefa={`${przedrostek}-odczyt`} widokStrefy={widokStrefy}>
+          <PoleLiczby
+            etykieta="Odczyt"
+            value={punkt.odczyt}
+            wyliczone={punkt.zrodloOdczytu === 'wyliczenie'}
+            onChangeText={(odczyt) => onZmien({ ...punkt, ...poWpisieOdczytu(hi, punkt, odczyt) })}
+            jednostka="mm"
+            accessibilityLabel={`Odczyt ${punkt.opis || punkt.id}`}
+          />
+        </BlokLiczb>
+      ) : null}
       {rzednaZeSwiatlem(punkt) ? (
         <Text style={{ color: theme.colors.info, fontWeight: '800' }} accessibilityLabel={`Rzędna ze światłem ${rzednaZeSwiatlem(punkt)} m`}>
           {`Rzędna ze światłem ${rzednaZeSwiatlem(punkt)} m`}
@@ -999,7 +1014,7 @@ function WidokArkusza({
   sesja, hi, zapiski, nazwaZapisu, komunikat, bladGrupy, widokStrefy,
   onNazwa, onWczytaj, onUsunZapisek, onEdytuj, onZmienSzkic, onSpadki, onDodajNazwe,
   onGotowe, onZamknij, onUsun, onNowy, nowySpadekId, onZapisz, onPdf, onMail, onPdfZDysku,
-  pytanie, onPytanie, onTak, onNie,
+  pytanie, onPytanie, onTak, onNie, wyborKolumn, onWyborKolumn,
 }: {
   sesja: SesjaTyczenia;
   hi: number | null;
@@ -1025,6 +1040,8 @@ function WidokArkusza({
   onMail: () => void;
   onPdfZDysku: () => void;
   pytanie: boolean;
+  wyborKolumn: Record<string, boolean>;
+  onWyborKolumn: (wybor: Record<string, boolean>) => void;
   onPytanie: () => void;
   onTak: () => void;
   onNie: () => void;
@@ -1060,6 +1077,8 @@ function WidokArkusza({
         punkty={sesja.arkuszPunkty}
         ukrytyKm={sesja.szkicArkusz ? formatujKilometraz(sesja.szkicArkusz.kilometraz) : ''}
         zOdczytem
+        wybor={wyborKolumn}
+        onWybor={onWyborKolumn}
         onEdytuj={onEdytuj}
       />
       {sesja.szkicArkusz ? (
@@ -1072,6 +1091,7 @@ function WidokArkusza({
           widokStrefy={widokStrefy}
           blad={bladGrupy}
           moznaUsunac={sesja.arkuszPunkty.some((p) => formatujKilometraz(p.kilometraz) === formatujKilometraz(sesja.szkicArkusz?.kilometraz ?? ''))}
+          pokazOdczyt
           onZmien={onZmienSzkic}
           onSpadki={onSpadki}
           onDodajNazwe={onDodajNazwe}

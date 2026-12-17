@@ -4,7 +4,12 @@ import { fm, liczbaZTekstu } from '../geodezja/geometria';
 
 export const TOLERANCJA_MM = 2;
 
-export const NAZWY_SZYBKIE = ['Oś', 'str L', 'str P'] as const;
+export const NAZWY_SZYBKIE = ['oś', 'str L', 'str P'] as const;
+
+/** Stary katalog. Nie wraca sam; użytkownik dodaje własne nazwy. */
+const STARE_NAZWY = new Set([
+  'Oś', 'Strona L', 'Strona P', 'Krawężnik wysoki', 'Krawężnik niski', 'Obrzeże', 'Opornik', 'Wpust', 'Ściek',
+]);
 
 export interface NazwaTyczenia {
   tekst: string;
@@ -13,17 +18,9 @@ export interface NazwaTyczenia {
 }
 
 export const NAZWY_STARTOWE: NazwaTyczenia[] = [
-  { tekst: 'Oś', widoczna: true },
+  { tekst: 'oś', widoczna: true },
   { tekst: 'str L', widoczna: true },
   { tekst: 'str P', widoczna: true },
-  { tekst: 'Strona L', widoczna: true },
-  { tekst: 'Strona P', widoczna: true },
-  { tekst: 'Krawężnik wysoki', widoczna: true },
-  { tekst: 'Krawężnik niski', widoczna: true },
-  { tekst: 'Obrzeże', widoczna: true },
-  { tekst: 'Opornik', widoczna: true },
-  { tekst: 'Wpust', widoczna: true },
-  { tekst: 'Ściek', widoczna: true },
 ];
 
 export type ZrodloPola = 'wpis' | 'wyliczenie' | 'puste';
@@ -110,7 +107,7 @@ export function pustaSesja(): SesjaTyczenia {
     punkt: pustaPara(),
     punkty: [],
     pokazKilometraz: false,
-    szkic: nowySzkicOsi('p1'),
+    szkic: null,
     spadki: [],
     nazwy: NAZWY_STARTOWE.map((n) => ({ ...n })),
     arkusz: [pustyWierszArkusza('a1')],
@@ -126,7 +123,20 @@ export function pustySpadek(id: string, opis = '', swiatlo = ''): SpadekSzkic {
 }
 
 export function nowySzkicOsi(id: string, kilometraz = ''): PunktTyczenia {
-  return { ...pustyPunkt(id, kilometraz), opis: 'Oś' };
+  return pustyPunkt(id, kilometraz);
+}
+
+/** Czy na ekranie jest cokolwiek, co warto zapytać przy wyjściu. */
+export function sesjaMaDane(s: SesjaTyczenia): boolean {
+  const para = (p: ParaPol) => !!(p.rzedna.trim() || p.odczyt.trim() || p.swiatlo.trim());
+  const punkt = (p: PunktTyczenia | null) => !!p && !!(p.opis.trim() || p.kilometraz.trim() || p.odleglosc.trim() || p.spadek.trim() || para(p));
+  const spadek = (x: SpadekSzkic) => !!(x.opis.trim() || x.procent.trim() || x.odleglosc.trim() || x.rzedna.trim() || x.swiatlo.trim());
+  return !!(
+    s.rzednaRepera.trim() || s.odczytRepera.trim() || para(s.punkt)
+    || s.punkty.length || s.arkuszPunkty.length
+    || punkt(s.szkic) || punkt(s.szkicArkusz)
+    || s.spadki.some(spadek) || s.spadkiArkusz.some(spadek)
+  );
 }
 
 export function pustyPunkt(id: string, kilometraz = ''): PunktTyczenia {
@@ -459,7 +469,7 @@ export function punktZeSpadku(dane: {
 export function punktZOdbicia(s: SpadekSzkic, baza: string, hiMm: number | null, kilometraz: string): PunktTyczenia | null {
   const odl = liczbaZTekstu(s.odleglosc);
   if (odl == null || odl === 0 || !s.odleglosc.trim()) return null;
-  const opis = s.opis.trim() || (odl < 0 ? 'krawędź L' : 'krawędź P');
+  const opis = s.opis.trim() || (odl < 0 ? 'str L' : 'str P');
   if (s.zrodlo === 'rzedna' && mmZTekstuM(s.rzedna) != null) {
     const swiatlo = s.swiatlo;
     const para = poWpisieRzednej(hiMm, { ...pustaPara(), swiatlo, zrodloSwiatla: swiatlo.trim() ? 'wyliczenie' : 'puste' }, tekstRzednej(s.rzedna));
@@ -553,7 +563,7 @@ export function zatwierdzGrupe(
     ...os,
     ...paraOsi,
     kilometraz: km,
-    opis: os.opis.trim() || 'Oś',
+    opis: os.opis.trim() || 'oś',
     odleglosc: '',
     spadek: '',
     kierunek: '',
@@ -617,86 +627,166 @@ export function wierszeDoWydruku(punkty: PunktTyczenia[]): WierszWydruku[] {
   });
 }
 
-export interface KomorkaRzednej {
-  tekst: string;
-  wyliczone: boolean;
+export interface KomorkaNazwy {
+  rzedna: string;
+  rzednaWyliczona: boolean;
   odczyt: string;
   odczytWyliczony: boolean;
-}
-
-export interface BlokKrawedzi {
-  numer: string;
-  rzedne: KomorkaRzednej[];
-  odleglosci: string[];
   spadek: string;
 }
 
 export interface WierszGeodety {
+  /** Zapis 0+000, raz na cały wiersz. */
   kilometraz: string;
-  lewa: BlokKrawedzi;
-  os: string;
-  osWyliczone: boolean;
-  osOdczyt: string;
-  osOdczytWyliczony: boolean;
-  prawa: BlokKrawedzi;
+  komorki: Record<string, KomorkaNazwy>;
   punkty: PunktTyczenia[];
 }
 
-const SLOTY_KRAWEDZI = 2;
-
-function pusteRzedne(n: number): KomorkaRzednej[] {
-  return Array.from({ length: n }, () => ({ tekst: '', wyliczone: false, odczyt: '', odczytWyliczony: false }));
+export interface KolumnaNazwy {
+  klucz: string;
+  nazwa: string;
+  odleglosc: number;
 }
 
-function blokKrawedzi(numer: string, punkty: PunktTyczenia[], sloty: number): BlokKrawedzi {
-  const rzedne = pusteRzedne(sloty);
-  const odleglosci = Array.from({ length: sloty }, () => '');
-  punkty.slice(0, sloty).forEach((p, i) => {
-    const tekst = rzednaZeSwiatlem(p) || p.rzedna.trim();
-    rzedne[i] = {
-      tekst,
-      wyliczone: p.zrodloRzednej === 'wyliczenie' || !!p.swiatlo.trim(),
-      odczyt: p.odczyt.trim() ? dopiszZeroOdczytu(p.odczyt) : '',
-      odczytWyliczony: p.zrodloOdczytu === 'wyliczenie',
-    };
-    odleglosci[i] = tekstOdleglosci(p.odleglosc);
-  });
-  const spadki = punkty
-    .map((p) => procentZeZnakiem(p.spadek, p.kierunek))
-    .filter((n): n is number => n != null);
-  const tenSam = spadki.length > 0 && spadki.every((n) => Math.abs(n - spadki[0]) < 0.001);
-  const spadek = spadki.length === 0 ? '' : tenSam ? tekstProcentuZLiczby(spadki[0]) : spadki.map(tekstProcentuZLiczby).join(' / ');
-  return { numer, rzedne, odleglosci, spadek };
+export type PoleKolumny = 'rzedna' | 'odczyt' | 'spadek';
+
+export interface KolumnaPola {
+  klucz: string;
+  nazwa: string;
+  pole: PoleKolumny;
+  etykieta: string;
 }
 
-function stronaKrawedzi(punkty: PunktTyczenia[], lewa: boolean): PunktTyczenia[] {
-  return punkty
-    .filter((p) => {
-      const n = liczbaZTekstu(p.odleglosc);
-      if (n == null || n === 0) return false;
-      return lewa ? n < 0 : n > 0;
-    })
-    .sort((a, b) => Math.abs(liczbaZTekstu(a.odleglosc) ?? 0) - Math.abs(liczbaZTekstu(b.odleglosc) ?? 0));
+export interface OpcjeTabeli {
+  /** Arkusz dokłada odczyt i sam chowa puste kolumny. */
+  arkusz?: boolean;
+  /** true = pokaż mimo pustki, false = schowaj. Brak klucza = sam decyduje. */
+  wybor?: Record<string, boolean>;
 }
 
-/** Tabela jak DK25: krawędź lewa, oś pośrodku, krawędź prawa. Dwa miejsca na stronę. */
+export const NAZWA_OSI = 'oś';
+export const NAZWA_LEWA = 'str L';
+export const NAZWA_PRAWA = 'str P';
+
+/** Nazwa kolumny. Oś, str L i str P łapią też starszy zapis. */
+export function kluczNazwy(opis: string, odleglosc: string): string {
+  const t = opis.trim();
+  if (/^o[śs]$/i.test(t)) return NAZWA_OSI;
+  if (/^str\s*l$/i.test(t)) return NAZWA_LEWA;
+  if (/^str\s*p$/i.test(t)) return NAZWA_PRAWA;
+  if (t) return t;
+  const n = liczbaZTekstu(odleglosc);
+  if (n == null || n === 0) return NAZWA_OSI;
+  return n < 0 ? NAZWA_LEWA : NAZWA_PRAWA;
+}
+
+function pustaKomorkaNazwy(): KomorkaNazwy {
+  return { rzedna: '', rzednaWyliczona: false, odczyt: '', odczytWyliczony: false, spadek: '' };
+}
+
+function dolaczTekst(dotychczas: string, kolejna: string): string {
+  if (!kolejna) return dotychczas;
+  if (!dotychczas) return kolejna;
+  if (dotychczas.split(' / ').includes(kolejna)) return dotychczas;
+  return `${dotychczas} / ${kolejna}`;
+}
+
+function tekstSpadkuPunktu(p: PunktTyczenia): string {
+  const n = procentZeZnakiem(p.spadek, p.kierunek);
+  return n == null ? '' : tekstProcentuZLiczby(n);
+}
+
+/** Domyślnie str L, oś, str P. Dalej od osi niż str L idzie w lewo, dalej niż str P w prawo. */
+export function kolejnoscKolumn(punkty: PunktTyczenia[]): KolumnaNazwy[] {
+  const odleglosci = new Map<string, number>();
+  for (const p of punkty) {
+    const klucz = kluczNazwy(p.opis, p.odleglosc);
+    const n = liczbaZTekstu(p.odleglosc) ?? 0;
+    const poprzednia = odleglosci.get(klucz);
+    if (poprzednia == null || Math.abs(n) > Math.abs(poprzednia)) odleglosci.set(klucz, n);
+  }
+  const bok = (klucz: string, domyslna: number): KolumnaNazwy => {
+    const n = odleglosci.get(klucz);
+    return { klucz, nazwa: klucz, odleglosc: n == null || n === 0 ? domyslna : n };
+  };
+  const kolumny: KolumnaNazwy[] = [
+    bok(NAZWA_LEWA, -0.001),
+    { klucz: NAZWA_OSI, nazwa: NAZWA_OSI, odleglosc: 0 },
+    bok(NAZWA_PRAWA, 0.001),
+  ];
+  for (const [klucz, n] of odleglosci) {
+    if (klucz === NAZWA_LEWA || klucz === NAZWA_OSI || klucz === NAZWA_PRAWA) continue;
+    kolumny.push({ klucz, nazwa: klucz, odleglosc: n });
+  }
+  return kolumny.sort((a, b) => a.odleglosc - b.odleglosc || a.nazwa.localeCompare(b.nazwa, 'pl'));
+}
+
+/** Jeden wiersz na kilometraż. Pierwsza kolumna to sam kilometraż. */
 export function tabelaGeodety(punkty: PunktTyczenia[]): WierszGeodety[] {
   return grupyKilometrazu(punkty).map((grupa) => {
-    const os = grupa.punkty.find((p) => {
-      const n = liczbaZTekstu(p.odleglosc);
-      return !p.odleglosc.trim() || n === 0;
-    });
-    return {
-      kilometraz: grupa.kilometraz,
-      lewa: blokKrawedzi(numerStacji(grupa.kilometraz), stronaKrawedzi(grupa.punkty, true), SLOTY_KRAWEDZI),
-      os: os ? (rzednaZeSwiatlem(os) || os.rzedna.trim()) : '',
-      osWyliczone: !!os && (os.zrodloRzednej === 'wyliczenie' || !!os.swiatlo.trim()),
-      osOdczyt: os?.odczyt.trim() ? dopiszZeroOdczytu(os.odczyt) : '',
-      osOdczytWyliczony: os?.zrodloOdczytu === 'wyliczenie',
-      prawa: blokKrawedzi(numerStacji(grupa.kilometraz), stronaKrawedzi(grupa.punkty, false), SLOTY_KRAWEDZI),
-      punkty: grupa.punkty,
-    };
+    const komorki: Record<string, KomorkaNazwy> = {};
+    for (const p of grupa.punkty) {
+      const klucz = kluczNazwy(p.opis, p.odleglosc);
+      const kom = komorki[klucz] ?? pustaKomorkaNazwy();
+      const rzedna = rzednaZeSwiatlem(p) || p.rzedna.trim();
+      kom.rzednaWyliczona = kom.rzednaWyliczona || p.zrodloRzednej === 'wyliczenie' || !!p.swiatlo.trim();
+      kom.rzedna = dolaczTekst(kom.rzedna, rzedna);
+      const odczyt = p.odczyt.trim() ? dopiszZeroOdczytu(p.odczyt) : '';
+      kom.odczytWyliczony = kom.odczytWyliczony || p.zrodloOdczytu === 'wyliczenie';
+      kom.odczyt = dolaczTekst(kom.odczyt, odczyt);
+      kom.spadek = dolaczTekst(kom.spadek, tekstSpadkuPunktu(p));
+      komorki[klucz] = kom;
+    }
+    return { kilometraz: grupa.kilometraz, komorki, punkty: grupa.punkty };
   });
+}
+
+const ETYKIETA_POLA: Record<PoleKolumny, string> = {
+  rzedna: 'Rzędna',
+  odczyt: 'Odczyt',
+  spadek: 'Spadek %',
+};
+
+export function definicjeKolumn(nazwy: KolumnaNazwy[], zOdczytem: boolean): KolumnaPola[] {
+  const pola: PoleKolumny[] = zOdczytem ? ['rzedna', 'odczyt', 'spadek'] : ['rzedna', 'spadek'];
+  return nazwy.flatMap((n) => pola
+    .filter((pole) => !(n.klucz === NAZWA_OSI && pole === 'spadek' && !zOdczytem))
+    .map((pole) => ({
+      klucz: `${n.klucz}|${pole}`,
+      nazwa: n.nazwa,
+      pole,
+      etykieta: ETYKIETA_POLA[pole],
+    })));
+}
+
+export function wartoscKolumny(wiersz: WierszGeodety, nazwa: string, pole: PoleKolumny): string {
+  const kom = wiersz.komorki[nazwa];
+  if (!kom) return '';
+  if (pole === 'rzedna') return kom.rzedna;
+  if (pole === 'odczyt') return kom.odczyt;
+  return kom.spadek;
+}
+
+export function kolumnaWidoczna(
+  wiersze: WierszGeodety[],
+  kolumna: KolumnaPola,
+  opcje: OpcjeTabeli = {},
+): boolean {
+  const wybor = opcje.wybor?.[kolumna.klucz];
+  if (wybor === false) return false;
+  if (wybor === true) return true;
+  const pusta = wiersze.every((w) => !wartoscKolumny(w, kolumna.nazwa, kolumna.pole).trim());
+  if (opcje.arkusz) return !pusta;
+  if (pusta && kolumna.nazwa !== NAZWA_LEWA && kolumna.nazwa !== NAZWA_OSI && kolumna.nazwa !== NAZWA_PRAWA) return false;
+  if (pusta && kolumna.pole === 'spadek' && kolumna.nazwa === NAZWA_OSI) return false;
+  return true;
+}
+
+export function ukladTabeli(punkty: PunktTyczenia[], opcje: OpcjeTabeli = {}) {
+  const wiersze = tabelaGeodety(punkty);
+  const definicje = definicjeKolumn(kolejnoscKolumn(punkty), !!opcje.arkusz);
+  const widoczne = definicje.filter((k) => kolumnaWidoczna(wiersze, k, opcje));
+  return { wiersze, definicje, widoczne };
 }
 
 const ZNACZNIK_TYCZENIA = 'MMA-TYCZENIE ';
@@ -705,48 +795,30 @@ function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-function komorka(t: string): string {
+function komorkaHtml(t: string): string {
   return `<td>${escapeHtml(t)}</td>`;
 }
 
-function komorkiBloku(blok: BlokKrawedzi, zOdczytem: boolean): string[] {
-  const pola: string[] = [blok.numer];
-  blok.rzedne.forEach((r) => {
-    pola.push(r.tekst);
-    if (zOdczytem) pola.push(r.odczyt);
-  });
-  pola.push(...blok.odleglosci, blok.spadek);
-  return pola;
-}
-
-function naglowkiBloku(zOdczytem: boolean): string[] {
-  const pola = ['Numer'];
-  for (let i = 0; i < SLOTY_KRAWEDZI; i += 1) {
-    pola.push('Rzędna');
-    if (zOdczytem) pola.push('Odczyt');
+/** PDF z aktualnie widocznych kolumn. Nazwy są nagłówkami, kilometraż jest raz. */
+export function htmlTyczenia(
+  nazwa: string,
+  punkty: PunktTyczenia[],
+  _arkusz: WierszArkusza[],
+  hiMm: number | null,
+  opcje: OpcjeTabeli = {},
+): string {
+  const { wiersze, widoczne } = ukladTabeli(punkty.filter((p) => p.opis.trim() || p.rzedna.trim() || p.odczyt.trim() || p.kilometraz.trim()), opcje);
+  const grupy: { nazwa: string; kolumny: KolumnaPola[] }[] = [];
+  for (const kol of widoczne) {
+    const ostatnia = grupy[grupy.length - 1];
+    if (ostatnia && ostatnia.nazwa === kol.nazwa) ostatnia.kolumny.push(kol);
+    else grupy.push({ nazwa: kol.nazwa, kolumny: [kol] });
   }
-  pola.push('Odległość od osi', 'Odległość od osi', 'Spadek %');
-  return pola;
-}
-
-/** PDF w układzie DK25: lewa krawędź, oś, prawa krawędź, jeden kilometraż w linii. */
-export function htmlTyczenia(nazwa: string, punkty: PunktTyczenia[], _arkusz: WierszArkusza[], hiMm: number | null): string {
-  const wiersze = tabelaGeodety(punkty.filter((p) => p.opis.trim() || p.rzedna.trim() || p.odczyt.trim() || p.kilometraz.trim()));
-  const zOdczytem = punkty.some((p) => p.odczyt.trim());
-  const naglowek = [
-    ...naglowkiBloku(zOdczytem),
-    'Oś',
-    ...(zOdczytem ? ['Odczyt'] : []),
-    ...naglowkiBloku(zOdczytem),
-  ];
+  const pierwszy = `<th rowspan="2">Kilometraż</th>${grupy.map((g) => `<th colspan="${g.kolumny.length}">${escapeHtml(g.nazwa)}</th>`).join('')}`;
+  const drugi = grupy.flatMap((g) => g.kolumny).map((k) => `<th>${escapeHtml(k.etykieta)}</th>`).join('');
   const body = wiersze.map((w) => {
-    const pola = [
-      ...komorkiBloku(w.lewa, zOdczytem),
-      w.os,
-      ...(zOdczytem ? [w.osOdczyt] : []),
-      ...komorkiBloku(w.prawa, zOdczytem),
-    ];
-    return `<tr>${pola.map(komorka).join('')}</tr>`;
+    const pola = [w.kilometraz, ...widoczne.map((k) => wartoscKolumny(w, k.nazwa, k.pole))];
+    return `<tr>${pola.map(komorkaHtml).join('')}</tr>`;
   }).join('');
   const skrot = encodeURIComponent(JSON.stringify(punkty.map((p) => ({
     id: p.id, opis: p.opis, kilometraz: p.kilometraz, rzedna: p.rzedna, odczyt: p.odczyt,
@@ -766,8 +838,8 @@ export function htmlTyczenia(nazwa: string, punkty: PunktTyczenia[], _arkusz: Wi
 <p>Wysokość instrumentu: ${hiMm == null ? '—' : `${tekstRzednejZMm(hiMm)} m`}</p>
 <table>
 <thead>
-<tr><th colspan="${zOdczytem ? 8 : 6}">Krawędź lewa</th><th colspan="${zOdczytem ? 2 : 1}">Oś</th><th colspan="${zOdczytem ? 8 : 6}">Krawędź prawa</th></tr>
-<tr>${naglowek.map((t) => `<th>${escapeHtml(t)}</th>`).join('')}</tr>
+<tr>${pierwszy}</tr>
+<tr>${drugi}</tr>
 </thead>
 <tbody>${body}</tbody>
 </table>
@@ -775,15 +847,13 @@ export function htmlTyczenia(nazwa: string, punkty: PunktTyczenia[], _arkusz: Wi
 </body></html>`;
 }
 
-export function tekstTyczenia(nazwa: string, punkty: PunktTyczenia[], hiMm: number | null): string {
+export function tekstTyczenia(nazwa: string, punkty: PunktTyczenia[], hiMm: number | null, opcje: OpcjeTabeli = {}): string {
+  const { wiersze, widoczne } = ukladTabeli(punkty, opcje);
   const linie = [nazwa || 'Tyczenie po rzędnych', `HI: ${hiMm == null ? '—' : `${tekstRzednejZMm(hiMm)} m`}`];
-  for (const w of tabelaGeodety(punkty)) {
-    const pola = [
-      ...komorkiBloku(w.lewa, false),
-      w.os,
-      ...komorkiBloku(w.prawa, false),
-    ];
-    linie.push(pola.join(' | '));
+  const naglowek = ['Kilometraż', ...widoczne.map((k) => `${k.nazwa} ${k.etykieta}`)];
+  linie.push(naglowek.join(' | '));
+  for (const w of wiersze) {
+    linie.push([w.kilometraz, ...widoczne.map((k) => wartoscKolumny(w, k.nazwa, k.pole))].join(' | '));
   }
   return linie.join('\n');
 }
@@ -807,11 +877,11 @@ function tokenyTabeli(tekst: string): TokenTabeli[] {
   return tokeny;
 }
 
-function punktImportu(id: string, stacja: number, rzedna: number, odleglosc: number, spadek: number): PunktTyczenia {
+function punktImportu(id: string, stacja: number, rzedna: number, odleglosc: number, spadek: number, opis: string): PunktTyczenia {
   const kierunek: KierunekSpadku = spadek < 0 ? 'nizsza' : 'wyzsza';
   return {
     id,
-    opis: odleglosc < 0 ? 'krawędź L' : odleglosc > 0 ? 'krawędź P' : 'Oś',
+    opis,
     kilometraz: formatujKilometraz(String(stacja)),
     odleglosc: odleglosc === 0 ? '' : tekstOdleglosci(String(odleglosc).replace('.', ',')),
     spadek: odleglosc === 0 ? '' : tekstProcentuDoPola(spadek),
@@ -841,8 +911,15 @@ export function punktyZTekstuTabeli(tekst: string): PunktTyczenia[] {
   let i = 0;
   let nr = 1;
   const strona = (stacja: number, r1: number, r2: number, d1: number, d2: number, spadek: number) => {
-    if (d1 !== 0) punkty.push(punktImportu(`imp${nr++}`, stacja, r1, d1, spadek));
-    if (d2 !== 0) punkty.push(punktImportu(`imp${nr++}`, stacja, r2, d2, spadek));
+    const pary = [{ r: r1, d: d1 }, { r: r2, d: d2 }].filter((x) => x.d !== 0);
+    pary.sort((a, b) => Math.abs(a.d) - Math.abs(b.d));
+    pary.forEach((x, indeks) => {
+      const blizej = indeks === 0;
+      const opis = blizej
+        ? (x.d < 0 ? 'str L' : 'str P')
+        : tekstOdleglosci(String(x.d).replace('.', ','));
+      punkty.push(punktImportu(`imp${nr++}`, stacja, x.r, x.d, spadek, opis));
+    });
   };
   while (i + 11 < tokeny.length) {
     const wzor = ['stacja', 'rzedna', 'rzedna', 'odleglosc', 'odleglosc', 'spadek'];
@@ -864,7 +941,7 @@ export function punktyZTekstuTabeli(tekst: string): PunktTyczenia[] {
     }
     const stacja = tokeny[i].n;
     strona(stacja, tokeny[i + 1].n, tokeny[i + 2].n, tokeny[i + 3].n, tokeny[i + 4].n, tokeny[i + 5].n);
-    if (os != null) punkty.push(punktImportu(`imp${nr++}`, stacja, os, 0, 0));
+    if (os != null) punkty.push(punktImportu(`imp${nr++}`, stacja, os, 0, 0, 'oś'));
     strona(stacja, tokeny[j + 1].n, tokeny[j + 2].n, tokeny[j + 3].n, tokeny[j + 4].n, tokeny[j + 5].n);
     i = j + 6;
   }
@@ -923,13 +1000,10 @@ function punktZJson(x: Partial<PunktTyczenia>, i: number): PunktTyczenia {
 }
 
 function wyroznijSzybkie(nazwy: NazwaTyczenia[]): NazwaTyczenia[] {
-  const kolejnosc: string[] = [...NAZWY_SZYBKIE];
-  const lista = [...nazwy];
-  for (const start of NAZWY_STARTOWE) {
-    if (!lista.some((n) => n.tekst === start.tekst)) lista.push({ ...start });
-  }
-  const szybkie = kolejnosc.map((t) => lista.find((n) => n.tekst === t)).filter((n): n is NazwaTyczenia => n != null);
-  return [...szybkie, ...lista.filter((n) => !kolejnosc.includes(n.tekst))];
+  const wlasne = nazwy.filter((n) => !STARE_NAZWY.has(n.tekst) && !NAZWY_SZYBKIE.includes(n.tekst as typeof NAZWY_SZYBKIE[number]));
+  const szybkie = NAZWY_SZYBKIE.map((t) => nazwy.find((n) => n.tekst === t) ?? { tekst: t, widoczna: true });
+  const juz = new Set<string>(NAZWY_SZYBKIE);
+  return [...szybkie, ...wlasne.filter((n) => (juz.has(n.tekst) ? false : (juz.add(n.tekst), true)))];
 }
 
 /** Odczyt zapisanej sesji. Uszkodzony zapis wraca do pustego ekranu. */

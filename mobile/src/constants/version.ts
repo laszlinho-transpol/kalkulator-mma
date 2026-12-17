@@ -2,7 +2,7 @@
 // WERSJA APLIKACJI + lista zmian (changelog)
 // ============================================================
 
-export const WERSJA_APLIKACJI = '1.8.84';
+export const WERSJA_APLIKACJI = '1.8.85';
 
 /** SHA wdrożenia Pages (`EXPO_PUBLIC_MMA_BUILD`) – widać, czy przeglądarka nie trzyma starego JS. */
 export const MMA_WEB_BUILD =
@@ -16,6 +16,17 @@ export interface WpisChangelog {
 }
 
 export const CHANGELOG: WpisChangelog[] = [
+  {
+    wersja: '1.8.85',
+    data: '2026-12-17',
+    tytul: 'Tyczenie: nazwy jako kolumny i pytanie przy wyjściu',
+    zmiany: [
+      'Zaawansowany nie ma odczytu. Nazwy na start: oś, str L, str P',
+      'Okienka są puste. Wyjście pyta, czy zapisać',
+      'Kilometraż jest raz, w formacie 0+000. Nowa nazwa dokłada kolumny',
+      'W arkuszu każdą kolumnę chowa się osobno. PDF bierze tylko widoczne',
+    ],
+  },
   {
     wersja: '1.8.84',
     data: '2026-12-16',
