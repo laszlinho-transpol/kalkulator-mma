@@ -995,3 +995,17 @@ Nazwy dodane przez użytkownika zostają na stałe, także po zamknięciu aplika
 
 Przykład: warstwa str L miała −3,50 m, spadek −2% i światło 2 cm. Nowe odbicie z nazwą str L przy osi 135,650 m dostaje te same liczby, a rzędna wychodzi 135,580 m. Przykład łaty zostaje: 102,580 m i odczyt 1869 mm, a punkt 102,595 m daje 1854 mm.
 
+---
+
+## ETAP 34 – Zapis jak w grze i odległość w tabeli (1.8.87)
+**Data:** 2026-12-17
+**Status:** ✅ UKOŃCZONY
+**Branch:** `cursor/kalkulator-mma-tyczenie-rzednych-0a0b`
+**Wersja aplikacji:** 1.8.87
+
+Zapis w Zaawansowane działa jak save w grze. Użytkownik nadaje nazwę, na przykład Trląg. Po kolejnym uruchomieniu zakładka jest pusta i gotowa na nowe dane. Lista zapisów zostaje. Wczytanie Trląg otwiera ten plik do dalszej pracy. Zapisane pliki nie giną przy czyszczeniu ani przy wyjściu bez zapisu.
+
+Tabela zaawansowana znowu pokazuje kolumnę odległości od osi. Przy osi 135,650 m i str L −3,50 m widać −3,50. Ukrywanie kolumn jest tylko w zakładce Arkusz tyczenia.
+
+Przykład łaty zostaje: 102,580 m i odczyt 1869 mm, a punkt 102,595 m daje 1854 mm.
+

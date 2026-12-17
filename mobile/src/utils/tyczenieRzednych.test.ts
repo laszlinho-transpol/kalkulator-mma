@@ -1,10 +1,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  dopiszZeroOdczytu, formatujKilometraz, hiZPol, htmlTyczenia, nazwyDoZapisu, odczytajSesje, ostatniKilometraz, polaczNazwy,
+  dopiszZeroOdczytu, formatujKilometraz, hiZPol, htmlTyczenia, nazwyDoZapisu, odczytajSesje, odczytajZapiski, ostatniKilometraz, polaczNazwy,
   grupyKilometrazu, kolejnoscKolumn, poWpisieOdczytu, poWpisieRzednej, poWpisieSwiatla, przeliczPoHi, punktZeSpadku, pustaPara, pustaSesja, sesjaMaDane,
   pustyPunkt, pustySpadek, punktyZTekstuTabeli, rozdzielGrupe, rzednaOdsadzkiMm, rzednaZeSwiatlem, tabelaGeodety,
-  tekstOdczytuMm, tekstRzednej, ukladTabeli, uzupelnijOdbicie, widokRoznicy, wierszeDoWydruku, wysokoscInstrumentuM, wzorWarstwy,
+  sesjaPoUruchomieniu, tekstOdczytuMm, tekstRzednej, ukladTabeli, uzupelnijOdbicie, widokRoznicy, wierszeDoWydruku, wysokoscInstrumentuM, wzorWarstwy,
   zatwierdzGrupe, type PunktTyczenia,
 } from './tyczenieRzednych';
 
@@ -260,5 +260,42 @@ describe('tyczenie po rzędnych', () => {
     assert.ok(zLinka.some((n) => n.tekst === 'linka'));
     assert.ok(zLinka.some((n) => n.tekst === 'Odsunięcie P (0,5m)') === false);
     assert.deepEqual(nazwyDoZapisu(puste).map((n) => n.tekst), ['Odsunięcie L (0,5m)', 'Odsunięcie P (0,5m)']);
+  });
+
+  it('zaawansowany pokazuje odległość, a po uruchomieniu zakładka jest pusta', () => {
+    const linka = [
+      punkt({ id: 'os', opis: 'oś', kilometraz: '0', rzedna: '135,650', odleglosc: '' }),
+      punkt({ id: 'l', opis: 'str L', kilometraz: '0', rzedna: '135,580', odleglosc: '-3,50', spadek: '2', kierunek: 'nizsza' }),
+      punkt({ id: 'k', opis: 'linka', kilometraz: '0', rzedna: '135,550', odleglosc: '-5', spadek: '2', kierunek: 'nizsza' }),
+      punkt({ id: 'p', opis: 'str P', kilometraz: '0', rzedna: '135,720', odleglosc: '3,50', spadek: '2', kierunek: 'wyzsza' }),
+    ];
+    const zaaw = ukladTabeli(linka);
+    assert.ok(zaaw.widoczne.some((k) => k.klucz === 'str L|odleglosc'));
+    assert.ok(zaaw.widoczne.some((k) => k.klucz === 'str P|odleglosc'));
+    assert.ok(zaaw.widoczne.some((k) => k.klucz === 'linka|odleglosc'));
+    assert.equal(zaaw.wiersze[0].komorki['str L'].odleglosc, '-3,50');
+    assert.equal(zaaw.wiersze[0].komorki['linka'].odleglosc, '-5,00');
+    assert.ok(!zaaw.widoczne.some((k) => k.klucz === 'oś|odleglosc'));
+    const arkusz = ukladTabeli(linka, { arkusz: true, wybor: { 'str P|spadek': false } });
+    assert.ok(!arkusz.widoczne.some((k) => k.pole === 'odleglosc'));
+    assert.ok(arkusz.widoczne.some((k) => k.klucz === 'str L|spadek'));
+    assert.ok(!arkusz.widoczne.some((k) => k.klucz === 'str P|spadek'));
+    const sesja = pustaSesja();
+    sesja.punkty = linka;
+    sesja.szkic = linka[0];
+    sesja.spadki = [pustySpadek('s', 'str L')];
+    sesja.rzednaRepera = '95,260';
+    sesja.arkuszPunkty = [linka[0]];
+    const start = sesjaPoUruchomieniu(sesja);
+    assert.equal(start.punkty.length, 0);
+    assert.equal(start.szkic, null);
+    assert.equal(start.spadki.length, 0);
+    assert.equal(start.rzednaRepera, '95,260');
+    assert.equal(start.arkuszPunkty.length, 1);
+    const zapis = odczytajZapiski(JSON.stringify([{ id: 'z1', nazwa: 'Trląg', sesja }]));
+    assert.equal(zapis.length, 1);
+    assert.equal(zapis[0].nazwa, 'Trląg');
+    assert.equal(zapis[0].sesja.punkty.length, 4);
+    assert.equal(zapis[0].sesja.punkty[1].odleglosc, '-3,50');
   });
 });

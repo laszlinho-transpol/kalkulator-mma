@@ -22,8 +22,8 @@ import { TYPOGRAFIA } from '../../../src/constants/styl';
 import {
   domknijRzedna, dopiszZeroOdczytu, formatujKilometraz, hiZPol, htmlTyczenia, kilometrazDoEdycji,
   nazwyDoZapisu, nowySzkicOsi, odczytajNazwy, odczytajSesje, odczytajZapiski, poWpisieOdczytu, poWpisieRzednej, poWpisieSwiatla, polaczNazwy,
-  przeliczPoHi, pustaPara, pustaSesja, pustySpadek, rozdzielGrupe, rzednaZeSwiatlem, sesjaMaDane, tekstRzednej,
-  tekstRzednejZMm, tekstTyczenia, ukladTabeli, uzupelnijOdbicie, widokRoznicy, wzorWarstwy, zatwierdzGrupe,
+  przeliczPoHi, pustaPara, pustaSesja, pustySpadek, rozdzielGrupe, rzednaZeSwiatlem, sesjaMaDane, sesjaPoUruchomieniu, tekstRzednej,
+  tekstRzednejZMm, tekstTyczenia, ukladTabeli, uzupelnijOdbicie, wartoscKolumny, widokRoznicy, wzorWarstwy, zatwierdzGrupe,
   type NazwaTyczenia, type ParaPol, type PunktTyczenia, type SesjaTyczenia, type SpadekSzkic, type TrybTyczenia, type ZapisekTyczenia,
 } from '../../../src/utils/tyczenieRzednych';
 
@@ -101,6 +101,7 @@ export default function TyczenieRzednychScreen() {
   const [menedzer, setMenedzer] = useState(false);
   const [nowaNazwa, setNowaNazwa] = useState('');
   const [nazwaZapisu, setNazwaZapisu] = useState('');
+  const [otwartyZapis, setOtwartyZapis] = useState('');
   const [komunikat, setKomunikat] = useState('');
   const [bladGrupy, setBladGrupy] = useState('');
   const [rozwiniete, setRozwiniete] = useState<string[]>([]);
@@ -114,7 +115,7 @@ export default function TyczenieRzednychScreen() {
     let zyje = true;
     Promise.all([AsyncStorage.getItem(KLUCZ_SESJI), AsyncStorage.getItem(KLUCZ_ZAPISKI), AsyncStorage.getItem(KLUCZ_NAZW)]).then(([a, b, c]) => {
       if (!zyje) return;
-      const wczytana = odczytajSesje(a);
+      const wczytana = sesjaPoUruchomieniu(odczytajSesje(a));
       wczytana.nazwy = polaczNazwy(wczytana.nazwy, odczytajNazwy(c));
       const lista = odczytajZapiski(b);
       licznik.current = nastepnyLicznik(wczytana, lista);
@@ -199,6 +200,7 @@ export default function TyczenieRzednychScreen() {
       setSesja((s) => ({ ...s, punkt: pustaPara(), rzednaRepera: '', odczytRepera: '' }));
     } else if (pytanie === 'zaawansowany') {
       setSesja((s) => ({ ...s, punkty: [], szkic: null, spadki: [] }));
+      setOtwartyZapis('');
       setBladGrupy('');
     } else if (pytanie === 'arkusz') {
       setSesja((s) => ({ ...s, arkuszPunkty: [], szkicArkusz: null, spadkiArkusz: [], arkuszZapisId: '' }));
@@ -279,7 +281,23 @@ export default function TyczenieRzednychScreen() {
     const id = istniejacy?.id ?? nowyId('z');
     const wpis: ZapisekTyczenia = { id, nazwa, sesja: gotowa.sesja };
     setZapiski((lista) => (istniejacy ? lista.map((z) => (z.id === id ? wpis : z)) : [wpis, ...lista]));
+    setOtwartyZapis(id);
     setKomunikat(`Zapisane: ${nazwa}.`);
+  };
+
+  const wczytajDoZaawansowanego = (z: ZapisekTyczenia) => {
+    setBladGrupy('');
+    setSesja((s) => ({
+      ...s,
+      tryb: 'zaawansowany',
+      punkty: z.sesja.punkty.map((p) => ({ ...p })),
+      szkic: null,
+      spadki: [],
+    }));
+    licznik.current = Math.max(licznik.current, nastepnyLicznik(z.sesja, zapiski));
+    setOtwartyZapis(z.id);
+    setNazwaZapisu(z.nazwa);
+    setKomunikat(`Wczytano: ${z.nazwa}.`);
   };
 
   const wczytajArkusz = (z: ZapisekTyczenia) => {
@@ -661,7 +679,7 @@ export default function TyczenieRzednychScreen() {
               />
             )}
 
-            <Sekcja tytul="Zapis" info="Ten plik otworzysz później w zakładce Arkusz tyczenia.">
+            <Sekcja tytul="Zapis" info="Jak save w grze. Nadajesz nazwę, na przykład Trląg. Po kolejnym uruchomieniu zakładka jest pusta. Plik zostaje na liście i da się go wczytać, żeby pracować dalej.">
               <Pole
                 etykieta="Nazwa zapisku"
                 value={nazwaZapisu}
@@ -670,6 +688,22 @@ export default function TyczenieRzednychScreen() {
                 accessibilityLabel="Nazwa zapisku"
               />
               <Przycisk tekst="Zapisz" onPress={zapiszPodNazwa} accessibilityLabel="Zapisz zapisek" />
+              {zapiski.length === 0 ? (
+                <Text style={{ color: theme.colors.textSecondary, fontWeight: '700' }}>Brak zapisów.</Text>
+              ) : zapiski.map((z) => (
+                <Przycisk
+                  key={z.id}
+                  tekst={z.nazwa}
+                  wariant={otwartyZapis === z.id ? 'glowny' : 'drugi'}
+                  onPress={() => wczytajDoZaawansowanego(z)}
+                  accessibilityLabel={`Wczytaj ${z.nazwa}`}
+                />
+              ))}
+              {otwartyZapis ? (
+                <Text style={{ color: theme.colors.text, fontWeight: '800' }}>
+                  {`Otwarty: ${zapiski.find((z) => z.id === otwartyZapis)?.nazwa || nazwaZapisu}`}
+                </Text>
+              ) : null}
               <Przycisk tekst="PDF" wariant="drugi" onPress={drukuj} accessibilityLabel="Przygotuj PDF" />
               <Przycisk tekst="Wyślij mailem" wariant="drugi" ikona="udostepnij" onPress={wyslij} accessibilityLabel="Wyślij mailem" />
               {komunikat ? <Text style={{ color: theme.colors.success, fontWeight: '800' }}>{komunikat}</Text> : null}
@@ -818,7 +852,7 @@ function TabelaGeodety({
       <Text style={{ textAlign: 'center', fontSize: duzy ? 11 : 10, fontWeight: '800', color: theme.colors.text }}>{tekst}</Text>
     </View>
   );
-  const szer = (pole: string) => (pole === 'odczyt' ? 56 : pole === 'spadek' ? 68 : 78);
+  const szer = (pole: string) => (pole === 'odczyt' ? 56 : pole === 'spadek' || pole === 'odleglosc' ? 68 : 78);
   const grupy: { nazwa: string; kolumny: typeof widoczne }[] = [];
   for (const kol of widoczne) {
     const ostatnia = grupy[grupy.length - 1];
@@ -862,7 +896,7 @@ function TabelaGeodety({
               {komorka(`${wiersz.kilometraz}|km`, wiersz.kilometraz, false, 78)}
               {widoczne.map((k) => {
                 const kom = wiersz.komorki[k.nazwa];
-                const tekst = k.pole === 'rzedna' ? kom?.rzedna ?? '' : k.pole === 'odczyt' ? kom?.odczyt ?? '' : kom?.spadek ?? '';
+                const tekst = wartoscKolumny(wiersz, k.nazwa, k.pole);
                 const wyliczone = k.pole === 'rzedna' ? !!kom?.rzednaWyliczona : k.pole === 'odczyt' ? !!kom?.odczytWyliczony : false;
                 return komorka(`${wiersz.kilometraz}|${k.klucz}`, tekst, wyliczone, szer(k.pole));
               })}

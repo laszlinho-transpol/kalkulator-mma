@@ -2,7 +2,7 @@
 // WERSJA APLIKACJI + lista zmian (changelog)
 // ============================================================
 
-export const WERSJA_APLIKACJI = '1.8.86';
+export const WERSJA_APLIKACJI = '1.8.87';
 
 /** SHA wdrożenia Pages (`EXPO_PUBLIC_MMA_BUILD`) – widać, czy przeglądarka nie trzyma starego JS. */
 export const MMA_WEB_BUILD =
@@ -16,6 +16,16 @@ export interface WpisChangelog {
 }
 
 export const CHANGELOG: WpisChangelog[] = [
+  {
+    wersja: '1.8.87',
+    data: '2026-12-17',
+    tytul: 'Tyczenie: zapis jak w grze i odległość w tabeli',
+    zmiany: [
+      'Zapis w Zaawansowane dostaje nazwę. Po uruchomieniu zakładka jest pusta, a plik zostaje na liście',
+      'Wczytanie pliku, na przykład Trląg, otwiera go do dalszej pracy',
+      'Tabela zaawansowana znowu pokazuje odległość od osi. Ukrywanie kolumn jest tylko w arkuszu',
+    ],
+  },
   {
     wersja: '1.8.86',
     data: '2026-12-17',

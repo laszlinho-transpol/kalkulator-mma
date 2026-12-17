@@ -129,6 +129,11 @@ export function nowySzkicOsi(id: string, kilometraz = ''): PunktTyczenia {
   return pustyPunkt(id, kilometraz);
 }
 
+/** Po uruchomieniu Zaawansowane jest puste i czeka na nowe dane. Plik z listy się nie rusza. */
+export function sesjaPoUruchomieniu(s: SesjaTyczenia): SesjaTyczenia {
+  return { ...s, punkty: [], szkic: null, spadki: [] };
+}
+
 /** Czy na ekranie jest cokolwiek, co warto zapytać przy wyjściu. */
 export function sesjaMaDane(s: SesjaTyczenia): boolean {
   const para = (p: ParaPol) => !!(p.rzedna.trim() || p.odczyt.trim() || p.swiatlo.trim());
@@ -675,6 +680,7 @@ export interface KomorkaNazwy {
   rzednaWyliczona: boolean;
   odczyt: string;
   odczytWyliczony: boolean;
+  odleglosc: string;
   spadek: string;
 }
 
@@ -691,7 +697,7 @@ export interface KolumnaNazwy {
   odleglosc: number;
 }
 
-export type PoleKolumny = 'rzedna' | 'odczyt' | 'spadek';
+export type PoleKolumny = 'rzedna' | 'odczyt' | 'odleglosc' | 'spadek';
 
 export interface KolumnaPola {
   klucz: string;
@@ -724,7 +730,7 @@ export function kluczNazwy(opis: string, odleglosc: string): string {
 }
 
 function pustaKomorkaNazwy(): KomorkaNazwy {
-  return { rzedna: '', rzednaWyliczona: false, odczyt: '', odczytWyliczony: false, spadek: '' };
+  return { rzedna: '', rzednaWyliczona: false, odczyt: '', odczytWyliczony: false, odleglosc: '', spadek: '' };
 }
 
 function dolaczTekst(dotychczas: string, kolejna: string): string {
@@ -777,6 +783,7 @@ export function tabelaGeodety(punkty: PunktTyczenia[]): WierszGeodety[] {
       const odczyt = p.odczyt.trim() ? dopiszZeroOdczytu(p.odczyt) : '';
       kom.odczytWyliczony = kom.odczytWyliczony || p.zrodloOdczytu === 'wyliczenie';
       kom.odczyt = dolaczTekst(kom.odczyt, odczyt);
+      kom.odleglosc = dolaczTekst(kom.odleglosc, tekstOdleglosci(p.odleglosc));
       kom.spadek = dolaczTekst(kom.spadek, tekstSpadkuPunktu(p));
       komorki[klucz] = kom;
     }
@@ -787,11 +794,12 @@ export function tabelaGeodety(punkty: PunktTyczenia[]): WierszGeodety[] {
 const ETYKIETA_POLA: Record<PoleKolumny, string> = {
   rzedna: 'Rzędna',
   odczyt: 'Odczyt',
+  odleglosc: 'Odległość',
   spadek: 'Spadek %',
 };
 
 export function definicjeKolumn(nazwy: KolumnaNazwy[], zOdczytem: boolean): KolumnaPola[] {
-  const pola: PoleKolumny[] = zOdczytem ? ['rzedna', 'odczyt', 'spadek'] : ['rzedna', 'spadek'];
+  const pola: PoleKolumny[] = zOdczytem ? ['rzedna', 'odczyt', 'spadek'] : ['rzedna', 'odleglosc', 'spadek'];
   return nazwy.flatMap((n) => pola
     .filter((pole) => !(n.klucz === NAZWA_OSI && pole === 'spadek' && !zOdczytem))
     .map((pole) => ({
@@ -807,6 +815,7 @@ export function wartoscKolumny(wiersz: WierszGeodety, nazwa: string, pole: PoleK
   if (!kom) return '';
   if (pole === 'rzedna') return kom.rzedna;
   if (pole === 'odczyt') return kom.odczyt;
+  if (pole === 'odleglosc') return kom.odleglosc;
   return kom.spadek;
 }
 
@@ -821,7 +830,7 @@ export function kolumnaWidoczna(
   const pusta = wiersze.every((w) => !wartoscKolumny(w, kolumna.nazwa, kolumna.pole).trim());
   if (opcje.arkusz) return !pusta;
   if (pusta && kolumna.nazwa !== NAZWA_LEWA && kolumna.nazwa !== NAZWA_OSI && kolumna.nazwa !== NAZWA_PRAWA) return false;
-  if (pusta && kolumna.pole === 'spadek' && kolumna.nazwa === NAZWA_OSI) return false;
+  if (pusta && (kolumna.pole === 'spadek' || kolumna.pole === 'odleglosc') && kolumna.nazwa === NAZWA_OSI) return false;
   return true;
 }
 
