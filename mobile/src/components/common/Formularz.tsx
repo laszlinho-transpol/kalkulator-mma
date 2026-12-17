@@ -5,6 +5,7 @@ import {
   Platform, StyleSheet, Text, TextInput, TouchableOpacity, useColorScheme, View, type StyleProp, type ViewStyle,
 } from 'react-native';
 import { lightTheme, darkTheme } from '../../constants/theme';
+import { useKlawiaturaOtwarta } from '../../utils/stanKlawiatury';
 import { InfoTooltip } from './InfoTooltip';
 
 function useMotyw() {
@@ -17,8 +18,9 @@ export function Wiersz({ children, style, proporcje }: {
   style?: StyleProp<ViewStyle>;
   proporcje?: number[];
 }) {
+  const klawiatura = useKlawiaturaOtwarta();
   return (
-    <View style={[styles.wiersz, style]}>
+    <View style={[styles.wiersz, klawiatura ? { alignItems: 'flex-start' } : null, style]}>
       {React.Children.toArray(children).filter(Boolean).map((dziecko, i) => (
         <View key={i} style={[styles.kolumna, proporcje?.[i] ? { flex: proporcje[i] } : null]}>{dziecko}</View>
       ))}
@@ -47,7 +49,7 @@ export function Etykieta({ tekst, info, wymagane, prawy }: {
 
 export function Pole({
   etykieta, value, onChangeText, placeholder, accessibilityLabel, liczba, info, jednostka, wymagane, multiline, klawiatura,
-  onFocus, bezKlawiatury, aktywne,
+  onFocus, bezKlawiatury, aktywne, kolorTekstu,
 }: {
   etykieta?: string;
   value: string;
@@ -64,6 +66,8 @@ export function Pole({
   /** Bez klawiatury systemowej – wartość wpisuje klawiatura w aplikacji. */
   bezKlawiatury?: boolean;
   aktywne?: boolean;
+  /** Inny kolor, gdy liczbę wpisał program. Puste = zwykły tekst. */
+  kolorTekstu?: string;
 }) {
   const theme = useMotyw();
   return (
@@ -89,7 +93,7 @@ export function Pole({
           autoCorrect={klawiatura ? false : undefined}
           multiline={multiline}
           style={[
-            styles.input, multiline && styles.inputWiele, { color: theme.colors.text },
+            styles.input, multiline && styles.inputWiele, { color: kolorTekstu ?? theme.colors.text },
             bezKlawiatury && Platform.OS === 'web' ? ({ outlineWidth: 0 } as object) : null,
           ]}
         />

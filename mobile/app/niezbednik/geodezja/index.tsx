@@ -11,6 +11,7 @@ const KALKULATORY: { tytul: string; podtytul: string; rysunek: RodzajRysunku; sc
   { tytul: 'Szkic geodezyjny', podtytul: 'Rzut z góry, odczyty, cel', rysunek: 'szkic', sciezka: '/niezbednik/geodezja/szkice', kolor: '#2E86AB' },
   { tytul: 'Przekrój poprzeczny', podtytul: 'Krawężniki, warstwy, łata', rysunek: 'przekroj', sciezka: '/niezbednik/geodezja/przekroje', kolor: '#C2410C' },
   { tytul: 'Kalkulator spadków', podtytul: 'Rzędne i odczyt łaty', rysunek: 'spadki', sciezka: '/niezbednik/geodezja/spadki', kolor: '#15803D' },
+  { tytul: 'Tyczenie po rzędnych', podtytul: 'Odczyt łaty z projektu', rysunek: 'tyczenie', sciezka: '/niezbednik/geodezja/tyczenie-rzednych', kolor: '#0E7490' },
   { tytul: 'Tyczenie łuków', podtytul: 'Rzędne od stycznej', rysunek: 'luki', sciezka: '/niezbednik/geodezja/luki', kolor: '#8B5CF6' },
   { tytul: 'Wierzchołek łuku', podtytul: 'Strzałka X z cięciwy i R', rysunek: 'wierzcholek', sciezka: '/niezbednik/geodezja/wierzcholek-luku', kolor: '#E8A020' },
   { tytul: 'Tyczenie kąta prostego', podtytul: 'Trójkąt 3-4-5', rysunek: 'katProsty', sciezka: '/niezbednik/geodezja/kat-prosty', kolor: '#DB2777' },

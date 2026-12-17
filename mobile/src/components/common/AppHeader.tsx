@@ -33,6 +33,8 @@ interface AppHeaderProps {
   prawy?: Przycisk;
   /** Domek do menu głównego – domyślnie przy przycisku Wstecz. */
   menu?: boolean;
+  /** Zamiast natychmiastowego przejścia do menu, np. pytanie o zapis. */
+  menuPress?: () => void;
   /** Ikona udostępniania po prawej: eksport strony do PDF (strony z danymi użytkownika). */
   udostepnij?: () => void | Promise<void>;
   /** Klucz okienka „Zasada działania” – przycisk „i” obok domku chowa je i pokazuje. */
@@ -41,7 +43,7 @@ interface AppHeaderProps {
 
 const czyWstecz = (p?: Przycisk) => !!p && /wstecz/i.test(p.tekst);
 
-export function AppHeader({ tytul, podtytul, przyciski, lewy, prawy, menu, udostepnij, zasada }: AppHeaderProps) {
+export function AppHeader({ tytul, podtytul, przyciski, lewy, prawy, menu, menuPress, udostepnij, zasada }: AppHeaderProps) {
   const theme = useMotyw();
   const insets = useSafeAreaInsets();
   const [eksport, setEksport] = useState(false);
@@ -82,7 +84,7 @@ export function AppHeader({ tytul, podtytul, przyciski, lewy, prawy, menu, udost
             </Naciskany>
           ) : null}
           {pokazMenu ? (
-            <PrzyciskIkony ikona="dom" accessibilityLabel="Menu główne" onPress={doMenuGlownego} kolor={theme.colors.textSecondary} tlo={`${theme.colors.textSecondary}14`} />
+            <PrzyciskIkony ikona="dom" accessibilityLabel="Menu główne" onPress={menuPress ?? doMenuGlownego} kolor={theme.colors.textSecondary} tlo={`${theme.colors.textSecondary}14`} />
           ) : null}
           {zasada ? <PrzyciskZasady klucz={zasada} /> : null}
         </View>

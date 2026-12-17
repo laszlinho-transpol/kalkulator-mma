@@ -849,3 +849,179 @@ Własna klawiatura liczbowa nie zastępuje już zawartości pola pierwszym klawi
 5. „Edytuj bazę” zapisuje tamper, wibrację, prędkość bazową, grubość bazową i max wibrację warstwy. „Przywróć fabryczne” wraca do nastaw z specyfikacji. Baza zostaje w telefonie, osobno dla każdej warstwy.
 6. Tamper powyżej 1800 obr./min blokuje się na maksimum maszyny i pokazuje ostrzeżenie. Wibracja 0 w bazie daje WYŁ.
 
+---
+
+## ETAP 25 – Tyczenie po rzędnych (1.8.78)
+**Data:** 2026-12-14
+**Status:** ✅ UKOŃCZONY
+**Branch:** `cursor/kalkulator-mma-tyczenie-rzednych-0a0b`
+**Wersja aplikacji:** 1.8.78
+
+W Geodezji i pomiarach jest kafelek „Tyczenie po rzędnych”. Punkt A i punkt B mają rzędną w metrach i odczyt łaty w milimetrach. Jedno uzupełnione okienko odczytu i obie rzędne pokazują w drugim odczyt do uzyskania. Wyższy punkt ma mniejszy odczyt: odczyt B = odczyt A + (rzędna A − rzędna B) w milimetrach. Liczba wpisana ręcznie zostaje. Gdy oba odczyty są wpisane, wyliczenie ustępuje. Puste pole zostaje puste, dopóki da się liczyć.
+
+---
+
+## ETAP 26 – Tyczenie od repera (1.8.79)
+**Data:** 2026-12-15
+**Status:** ✅ UKOŃCZONY
+**Branch:** `cursor/kalkulator-mma-tyczenie-rzednych-0a0b`
+**Wersja aplikacji:** 1.8.79
+
+Na tym samym ekranie „Tyczenie po rzędnych” doszła praca od repera. Rzędna repera i odczyt na reperze dają wysokość instrumentu: HI = rzędna + odczyt (metry i milimetry są przeliczone). HI można też wpisać samemu — własny wpis nie jest nadpisywany. Puste okienko punktu pokazuje odczyt HI − rzędna. Dotychczasowe liczenie między A i B zostaje, gdy nie ma HI. Gdy punkt ma rzędną projektową i rzeczywisty odczyt, widać odchyłkę w milimetrach: plus za wysoko, minus za nisko, zero na rzędnej.
+
+---
+
+## ETAP 27 – Stanowiska i lista punktów (1.8.80)
+**Data:** 2026-12-15
+**Status:** ✅ UKOŃCZONY
+**Branch:** `cursor/kalkulator-mma-tyczenie-rzednych-0a0b`
+**Wersja aplikacji:** 1.8.80
+
+Ten sam widok „Tyczenie po rzędnych” ma na górze przełącznik Podstawowy (domyślny) i Zaawansowany. Karta stanowiska pokazuje numer i HI: rzędna repera plus odczyt wstecz. Zmiana stanowiska otwiera panel na stronie, nie okno: z punktu wiążącego albo z nowego repera. Stare punkty zostają przy HI swojego stanowiska, nowe biorą bieżące.
+
+Zamiast sztywnych punktów A i B jest lista. Start to Punkt 1 i przycisk Dodaj punkt. Duplikuj kopiuje rzędną i ustawienia, bez odczytu. Na karcie jest tyczenie rzędnej projektowanej albo pomiar istniejącej. Za wysoko: WYKOP / OBNIŻYĆ. Za nisko: NASYP / PODNIEŚĆ. W tolerancji ±2 mm: W POZIOMIE. Gdy projekt jest nad instrumentem, nie ma ujemnego odczytu, jest ostrzeżenie. Liczba wpisana ręcznie zostaje.
+
+Zaawansowany dokłada kalkulator spadku (wynik wstawia się dopiero po stuknięciu), kontrolę zamknięcia ciągu ze statusem OK albo Przekroczona, notatkę oraz Kopiuj raport i Eksportuj CSV.
+
+---
+
+## ETAP 28 – Jeden punkt, kilometraż i arkusz (1.8.81)
+**Data:** 2026-12-16
+**Status:** ✅ UKOŃCZONY
+**Branch:** `cursor/kalkulator-mma-tyczenie-rzednych-0a0b`
+**Wersja aplikacji:** 1.8.81
+
+Ten sam widok „Tyczenie po rzędnych”. Klawiatura stoi bezpośrednio pod polem, które jest uzupełniane. Cofnięcie nie kasuje sesji: po powrocie da się jechać dalej.
+
+Wersja podstawowa to jeden punkt. Reper i odczyt dają wysokość instrumentu. Wpisana rzędna uzupełnia odczyt, wpisany odczyt uzupełnia rzędną. Dwa własne wpisy pokazują różnicę w centymetrach: wykop albo nasyp. Własna liczba zostaje.
+
+Wersja zaawansowana ma wiele punktów. Szybko: oś, strona L, strona P. Lista nazw (krawężnik, obrzeże, opornik, wpust, ściek) otwiera się z „+ Dodaj” i da się ją edytować. Kilometraż jest ptaszkiem, postać 0+000, wpis 10 daje 0+010, a kolejny punkt kopiuje ostatni kilometraż. Spadek też jest ptaszkiem i bez promili: kierunek to rzędna wyższa albo niższa, a nowy punkt dostaje rzędną i odczyt. Arkusz zapisany z góry trzyma kilometraże oraz rzędne osi i krawędzi; po wpisaniu repera odczyty docelowe wypełniają się same. Zapisek ma nazwę, PDF i mail. Trzy cyfry łaty dostają zero z przodu: 923 to 0923.
+
+---
+
+## ETAP 29 – Trzy zakładki, światło i milimetry (1.8.82)
+**Data:** 2026-12-16
+**Status:** ✅ UKOŃCZONY
+**Branch:** `cursor/kalkulator-mma-tyczenie-rzednych-0a0b`
+**Wersja aplikacji:** 1.8.82
+
+Tyczenie po rzędnych ma trzy zakładki: Podstawowy, Zaawansowany i Arkusz tyczenia. Arkusz nie siedzi już w zaawansowanym.
+
+W każdym kalkulatorze jest pole światło. To centymetry dodawane albo odejmowane od rzędnej, zanim policzy się odczyt. Plus podnosi punkt, więc odczyt maleje. W zaawansowanym nowy punkt kopiuje światło z poprzedniego.
+
+Nazwy są w jednym rzędzie i przewijają się w bok. Przy liście nazw jest oko: zaznacza, które nazwy widać w tym rzędzie.
+
+Spadek stoi przed przyciskiem Dodaj punkt i na starcie jest zwinięty. Po rozwinięciu widać spadek i odległość. Kilometraż i rzędna bazowa są z bieżącego punktu, a nazwę da się zmienić. Kierunek to wyżej albo niżej. Pod oknem można dodać kolejny spadek z tej samej rzędnej i tego samego kilometrażu. Dodaj punkt zatwierdza punkt bieżący i punkty policzone ze spadków.
+
+Rzędna ma zawsze trzy miejsca: 102,58 pokazuje się jako 102,580 m. Liczenie idzie na pełnych milimetrach. Odczyt 1869 mm i drugi punkt 102,595 m dają odczyt 1854 mm, czyli 15 mm różnicy.
+
+Dwie zasady są na całą aplikację. Klawiatura liczbowa pojawia się bezpośrednio pod edytowanym polem i znika po OK. Liczba, którą wpisał program, ma kolor informacji, a po własnej zmianie wraca zwykły kolor tekstu.
+
+Zostaje to, co już działało: sesja po cofnięciu, jeden punkt w podstawowym, wiele punktów w zaawansowanym, kilometraż 0+000, zapis, mail, PDF i odczyt 923 jako 0923.
+
+---
+
+## ETAP 30 – Kilometraż ze spadkami i arkusz z zapisu (1.8.83)
+**Data:** 2026-12-16
+**Status:** ✅ UKOŃCZONY
+**Branch:** `cursor/kalkulator-mma-tyczenie-rzednych-0a0b`
+**Wersja aplikacji:** 1.8.83
+
+Zaawansowany jest arkuszem pod wyliczenia na budowie. Rzędna repera i odczyt są opcjonalne: bez nich arkusz trzyma rzędne, a odczyty pojawiają się dopiero po wpisaniu obu.
+
+Nowy punkt wymaga kilometrażu. Domyślna nazwa to Oś, da się ją zmienić. Szybkie nazwy to Oś, str P i str L. Zostają też dotychczasowe: Strona L, Strona P, krawężnik, obrzeże, opornik, wpust i ściek.
+
+Do punktu można dodać punkty po spadku, na przykład krawędź str L i str P. Podaje się odległość od osi, spadek poprzeczny i jawny kierunek: wyżej albo niżej. Światło, jeśli jest, wchodzi w pokazywaną rzędną. Odczyt liczy się od tej rzędnej ze światłem, więc światło nie wchodzi drugi raz.
+
+Gotowe składa punkt i spadki w zbiór jednego kilometrażu i zwija listę. Naciśnięcie kilometrażu rozwija osobne wiersze: nazwa, rzędna ze światłem, odczyt, odległość i spadek. Ikona edycji przy kilometrażu wraca na chwilę do formularza. Po kolejnym Gotowe listy znowu są zwinięte.
+
+Zapis tego pliku otwiera się w zakładce Arkusz tyczenia, na górze jako „Wczytaj zapisany arkusz”. Po wyborze są te same dane. Da się je poprawić. Wpisanie rzędnej repera i odczytu łaty przelicza odczyty. Kliknięcie kilometrażu pokazuje wymagany odczyt. Zmiany można zapisać i wrócić do nich później. Sesja i zapis nie giną po cofnięciu.
+
+Zostają trzy zakładki, klawiatura pod polem w całej aplikacji, niebieski kolor liczby wyliczonej, milimetry z zerem z przodu i rzędne z trzema miejscami. Przykład: 102,580 m i odczyt 1869 mm, a punkt 102,595 m daje 1854 mm. Podstawowy zostaje szybkim jednym punktem.
+
+---
+
+## ETAP 31 – Odbicie punktu i tabela jak od geodety (1.8.84)
+**Data:** 2026-12-16
+**Status:** ✅ UKOŃCZONY
+**Branch:** `cursor/kalkulator-mma-tyczenie-rzednych-0a0b`
+**Wersja aplikacji:** 1.8.84
+
+W każdej z trzech zakładek jest przycisk Wyczyść. Przed czyszczeniem program pyta, czy na pewno.
+
+Zaawansowany nie ma już repera ani odczytu. To miejsce do złożenia arkusza tyczenia.
+
+Zamiast spadku jest Odbicie punktu. Odległość ujemna jest na lewo od osi, dodatnia na prawo. Spadek ujemny jest niżej od osi, dodatni wyżej. Można wpisać rzędną, a po szerokości program sam uzupełnia spadek. Można też wpisać spadek, a program liczy rzędną.
+
+Po uzupełnieniu kilometrażu widać tabelę jak w pliku DK25: w jednym wierszu krawędź lewa (numer, dwie rzędne, dwa przesunięcia ujemne, spadek %) i krawędź prawa (to samo z przesunięciami dodatnimi). Oś, jeśli jest, stoi pośrodku. Na telefonie tabelę przewija się w bok. Z zapisu powstaje taki sam PDF, da się go wydrukować i wysłać mailem.
+
+Arkusz tyczenia wczytuje zapis albo PDF z dysku. Reper i odczyt dają wysokość instrumentu, a obok rzędnych pojawia się odczyt na łacie. Kolumny można ukryć i włączyć z powrotem. Klik w komórkę podświetla ją i lekko zmienia kolor reszty wiersza.
+
+Zostaje przykład: 102,580 m i odczyt 1869 mm, a punkt 102,595 m daje 1854 mm. Podstawowy to nadal jeden punkt. Sesja nie ginie po cofnięciu.
+
+---
+
+## ETAP 32 – Nazwy jako kolumny i pytanie przy wyjściu (1.8.85)
+**Data:** 2026-12-17
+**Status:** ✅ UKOŃCZONY
+**Branch:** `cursor/kalkulator-mma-tyczenie-rzednych-0a0b`
+**Wersja aplikacji:** 1.8.85
+
+Zaawansowany nie ma już okna odczytu. Tu powstaje tylko arkusz na później.
+
+Domyślne nazwy to tylko oś, str L i str P. Resztę użytkownik dodaje sam. Okienka na start są puste.
+
+Wyjście wstecz albo na ekran główny pyta, czy zapisać. Bez zapisu ponowne wejście jest puste. Zapisane pliki zostają.
+
+Po dodaniu punktu pierwsza kolumna to Kilometraż, zapis jak 0+000. Kilka punktów tego samego kilometrażu ma ten kilometraż raz, w pierwszej kolumnie całego wiersza.
+
+Nazwy są nagłówkami kolumn. Domyślnie str L, oś, str P. Nie ma napisów „Krawędź lewa” ani „Krawędź prawa”. Nowe odbicie z nową nazwą, na przykład linka, dokłada kolumny z rzędną i spadkiem na lewo albo prawo od osi, według tego, czy jest dalej od osi niż str L albo str P.
+
+W arkuszu tyczenia każdą kolumnę chowa się osobno. Wyłączenie spadku po prawej nie chowa spadku po lewej. Kolumna, w której każdy wiersz jest pusty, chowa się sama, ale da się ją odkryć. PDF bierze tylko kolumny aktualnie widoczne.
+
+Zostaje Wyczyść z pytaniem, odbicie punktu, PDF z dysku, podświetlenie komórki i wiersza. Przykład: 102,580 m i odczyt 1869 mm, a punkt 102,595 m daje 1854 mm.
+
+---
+
+## ETAP 33 – Podpowiedź odbicia i trwałe nazwy (1.8.86)
+**Data:** 2026-12-17
+**Status:** ✅ UKOŃCZONY
+**Branch:** `cursor/kalkulator-mma-tyczenie-rzednych-0a0b`
+**Wersja aplikacji:** 1.8.86
+
+W zaawansowanym, po Odbiciu punktu i wybraniu nazwy, program sam wpisuje ostatnią odległość od osi, spadek i światło z tej warstwy. Da się je zmienić.
+
+Nazwy dodane przez użytkownika zostają na stałe, także po zamknięciu aplikacji i ponownym wejściu. Wyjście bez zapisu czyści arkusz, ale nie kasuje listy nazw. Na liście szybkiego wyboru wracają Odsunięcie L (0,5m) i Odsunięcie P (0,5m). Domyślne oś, str L i str P zostają.
+
+Przykład: warstwa str L miała −3,50 m, spadek −2% i światło 2 cm. Nowe odbicie z nazwą str L przy osi 135,650 m dostaje te same liczby, a rzędna wychodzi 135,580 m. Przykład łaty zostaje: 102,580 m i odczyt 1869 mm, a punkt 102,595 m daje 1854 mm.
+
+---
+
+## ETAP 34 – Zapis jak w grze i odległość w tabeli (1.8.87)
+**Data:** 2026-12-17
+**Status:** ✅ UKOŃCZONY
+**Branch:** `cursor/kalkulator-mma-tyczenie-rzednych-0a0b`
+**Wersja aplikacji:** 1.8.87
+
+Zapis w Zaawansowane działa jak save w grze. Użytkownik nadaje nazwę, na przykład Trląg. Po kolejnym uruchomieniu zakładka jest pusta i gotowa na nowe dane. Lista zapisów zostaje. Wczytanie Trląg otwiera ten plik do dalszej pracy. Zapisane pliki nie giną przy czyszczeniu ani przy wyjściu bez zapisu.
+
+Tabela zaawansowana znowu pokazuje kolumnę odległości od osi. Przy osi 135,650 m i str L −3,50 m widać −3,50. Ukrywanie kolumn jest tylko w zakładce Arkusz tyczenia.
+
+Przykład łaty zostaje: 102,580 m i odczyt 1869 mm, a punkt 102,595 m daje 1854 mm.
+
+---
+
+## ETAP 35 – Zapis spadku, odległości i światła (1.8.88)
+**Data:** 2026-12-17
+**Status:** ✅ UKOŃCZONY
+**Branch:** `cursor/kalkulator-mma-tyczenie-rzednych-0a0b`
+**Wersja aplikacji:** 1.8.88
+
+Zapis w Zaawansowane trzyma spadek, odległość od osi ze znakiem i światło. Po zamknięciu aplikacji i wczytaniu pliku, na przykład Trląg, te pola wracają. To samo widać w Arkuszu tyczenia.
+
+Arkusz tyczenia ma kolumnę odległości od osi. Minus to lewo, plus to prawo. Ukrywanie kolumn zostaje tylko w tej zakładce: każda kolumna osobno, pusta chowa się sama i da się ją pokazać.
+
+Gdy punkt ma światło, przy rzędnej jest nawias: 135,580 (+12 cm). Odczyt na łacie liczy się od rzędnej wraz ze światłem. To samo jest w tabeli zaawansowanej, w arkuszu i w PDF z widocznych kolumn.
+
+Reszta zostaje: pusty start, nazwane zapisy, własne nazwy, kilometraż raz jako 0+000, brak odczytu w zaawansowanym. Przykład łaty: 102,580 m i odczyt 1869 mm, a punkt 102,595 m daje 1854 mm.
+

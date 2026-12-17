@@ -2,7 +2,7 @@
 // WERSJA APLIKACJI + lista zmian (changelog)
 // ============================================================
 
-export const WERSJA_APLIKACJI = '1.8.77';
+export const WERSJA_APLIKACJI = '1.8.88';
 
 /** SHA wdrożenia Pages (`EXPO_PUBLIC_MMA_BUILD`) – widać, czy przeglądarka nie trzyma starego JS. */
 export const MMA_WEB_BUILD =
@@ -16,6 +16,123 @@ export interface WpisChangelog {
 }
 
 export const CHANGELOG: WpisChangelog[] = [
+  {
+    wersja: '1.8.88',
+    data: '2026-12-17',
+    tytul: 'Tyczenie: zapis spadku, odległości i światła',
+    zmiany: [
+      'Zapisany plik po restarcie wraca ze spadkiem, odległością ze znakiem i światłem',
+      'Arkusz tyczenia ma kolumnę odległości od osi. Każdą kolumnę chowa się osobno',
+      'Światło jest przy rzędnej: 100,546 (+12 cm). Odczyt liczy się od rzędnej wraz ze światłem',
+    ],
+  },
+  {
+    wersja: '1.8.87',
+    data: '2026-12-17',
+    tytul: 'Tyczenie: zapis jak w grze i odległość w tabeli',
+    zmiany: [
+      'Zapis w Zaawansowane dostaje nazwę. Po uruchomieniu zakładka jest pusta, a plik zostaje na liście',
+      'Wczytanie pliku, na przykład Trląg, otwiera go do dalszej pracy',
+      'Tabela zaawansowana znowu pokazuje odległość od osi. Ukrywanie kolumn jest tylko w arkuszu',
+    ],
+  },
+  {
+    wersja: '1.8.86',
+    data: '2026-12-17',
+    tytul: 'Tyczenie: podpowiedź odbicia i trwałe nazwy',
+    zmiany: [
+      'Odbicie po nazwie wstawia ostatnią odległość, spadek i światło tej warstwy',
+      'Nazwy dodane przez użytkownika zostają po zamknięciu aplikacji',
+      'Na liście wracają Odsunięcie L (0,5m) i Odsunięcie P (0,5m)',
+    ],
+  },
+  {
+    wersja: '1.8.85',
+    data: '2026-12-17',
+    tytul: 'Tyczenie: nazwy jako kolumny i pytanie przy wyjściu',
+    zmiany: [
+      'Zaawansowany nie ma odczytu. Nazwy na start: oś, str L, str P',
+      'Okienka są puste. Wyjście pyta, czy zapisać',
+      'Kilometraż jest raz, w formacie 0+000. Nowa nazwa dokłada kolumny',
+      'W arkuszu każdą kolumnę chowa się osobno. PDF bierze tylko widoczne',
+    ],
+  },
+  {
+    wersja: '1.8.84',
+    data: '2026-12-16',
+    tytul: 'Tyczenie: odbicie punktu i tabela jak od geodety',
+    zmiany: [
+      'W każdej zakładce jest Wyczyść z pytaniem',
+      'Zaawansowany nie ma repera. Odbicie punktu liczy spadek albo rzędną',
+      'Minus w odległości to lewo, minus w spadku to niżej od osi',
+      'Tabela i PDF: krawędź lewa, oś, krawędź prawa. Arkusz wczytuje też PDF',
+    ],
+  },
+  {
+    wersja: '1.8.83',
+    data: '2026-12-16',
+    tytul: 'Tyczenie: kilometraż ze spadkami i arkusz z zapisu',
+    zmiany: [
+      'Zaawansowany to arkusz: kilometraż, nazwa Oś i punkty po spadku',
+      'Światło wchodzi w rzędną. Gotowe zwija punkty jednego kilometrażu',
+      'Arkusz tyczenia wczytuje zapis z Zaawansowane i liczy odczyty po reperze',
+      'Rzędna repera i odczyt są opcjonalne. 1869 mm i 102,595 m nadal dają 1854 mm',
+    ],
+  },
+  {
+    wersja: '1.8.82',
+    data: '2026-12-16',
+    tytul: 'Tyczenie: trzy zakładki, światło i milimetry',
+    zmiany: [
+      'Zakładki: Podstawowy, Zaawansowany i Arkusz tyczenia',
+      'Światło w centymetrach wchodzi w odczyt. Nowy punkt kopiuje światło',
+      'Nazwy w jednym rzędzie, oko wybiera które widać. Spadek jest przed Dodaj punkt',
+      'Rzędna zawsze z trzema miejscami. 1869 mm i 102,595 m dają odczyt 1854 mm',
+      'Klawiatura stoi pod edytowanym polem w całej aplikacji i znika po OK. Liczba z programu ma inny kolor',
+    ],
+  },
+  {
+    wersja: '1.8.81',
+    data: '2026-12-16',
+    tytul: 'Tyczenie: jeden punkt, kilometraż i arkusz',
+    zmiany: [
+      'Klawiatura stoi pod wypełnianym polem. Sesja zostaje po cofnięciu',
+      'Podstawowy liczy jeden punkt: druga wartość uzupełnia się sama, różnica jest w centymetrach',
+      'Zaawansowany ma nazwy, kilometraż 0+000, spadek z jawnym kierunkiem oraz arkusz tyczenia',
+      'Zapisek pod nazwą, PDF i mail. Odczyt z trzech cyfr dostaje zero z przodu: 923 to 0923',
+    ],
+  },
+  {
+    wersja: '1.8.80',
+    data: '2026-12-15',
+    tytul: 'Tyczenie: stanowiska i lista punktów',
+    zmiany: [
+      'Przełącznik Podstawowy i Zaawansowany. Podstawowy ma stanowisko z HI i listę punktów',
+      'Zmiana stanowiska z punktu wiążącego albo z nowego repera. Stare punkty pamiętają HI swojego stanowiska',
+      'Tyczenie pokazuje wykop, nasyp albo poziom ±2 mm. Pomiar liczy samą rzędną. Powyżej instrumentu jest ostrzeżenie zamiast ujemnej łaty',
+      'Zaawansowany dodaje spadek, zamknięcie ciągu, notatkę oraz kopiowanie raportu i eksport CSV',
+    ],
+  },
+  {
+    wersja: '1.8.79',
+    data: '2026-12-15',
+    tytul: 'Tyczenie po rzędnych od repera',
+    zmiany: [
+      'Rzędna repera i odczyt na reperze dają wysokość instrumentu',
+      'Znane HI i rzędna punktu pokazują odczyt łaty: HI minus rzędna',
+      'Gdy jest rzędna projektowa i rzeczywisty odczyt, widać odchyłkę w milimetrach: za wysoko, za nisko albo na rzędnej',
+    ],
+  },
+  {
+    wersja: '1.8.78',
+    data: '2026-12-14',
+    tytul: 'Tyczenie po rzędnych',
+    zmiany: [
+      'W Geodezji i pomiarach jest kafelek Tyczenie po rzędnych',
+      'Jedna wpisana łata i obie rzędne dają odczyt, jaki trzeba uzyskać w drugim punkcie',
+      'Liczba wpisana ręcznie zostaje. Gdy oba odczyty są wpisane, wyliczenie ustępuje',
+    ],
+  },
   {
     wersja: '1.8.77',
     data: '2026-12-09',

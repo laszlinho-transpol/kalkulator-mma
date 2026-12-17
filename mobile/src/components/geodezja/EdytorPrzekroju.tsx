@@ -242,21 +242,28 @@ function PoleLiczby({ etykieta, wartosc, onZmien, jednostka, mnoznik = 1, miejsc
   ujemne?: boolean;
   placeholder?: string;
 }) {
+  const theme = useMotyw();
   const sformatuj = (v: number | undefined) => (v == null ? '' : fm(v * mnoznik, miejsca).replace(/,0+$/, '').replace(/(,\d*?)0+$/, '$1'));
   const [t, setT] = useState(sformatuj(wartosc));
+  const [wyliczone, setWyliczone] = useState(false);
   const ostatnia = useRef(wartosc);
+  const start = useRef(true);
   useEffect(() => {
     if (wartosc !== ostatnia.current) {
       ostatnia.current = wartosc;
       setT(sformatuj(wartosc));
+      if (!start.current) setWyliczone(true);
     }
+    start.current = false;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wartosc]);
   return (
     <Pole
       etykieta={etykieta}
       value={t}
+      kolorTekstu={wyliczone ? theme.colors.info : undefined}
       onChangeText={(v) => {
+        setWyliczone(false);
         setT(v);
         // Sam minus (początek liczby ujemnej) nie zmienia wartości – inaczej pole wróciłoby do „0”.
         if (/^\s*[-−–]\s*$/.test(v)) return;
