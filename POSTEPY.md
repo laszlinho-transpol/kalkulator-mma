@@ -981,3 +981,17 @@ W arkuszu tyczenia każdą kolumnę chowa się osobno. Wyłączenie spadku po pr
 
 Zostaje Wyczyść z pytaniem, odbicie punktu, PDF z dysku, podświetlenie komórki i wiersza. Przykład: 102,580 m i odczyt 1869 mm, a punkt 102,595 m daje 1854 mm.
 
+---
+
+## ETAP 33 – Podpowiedź odbicia i trwałe nazwy (1.8.86)
+**Data:** 2026-12-17
+**Status:** ✅ UKOŃCZONY
+**Branch:** `cursor/kalkulator-mma-tyczenie-rzednych-0a0b`
+**Wersja aplikacji:** 1.8.86
+
+W zaawansowanym, po Odbiciu punktu i wybraniu nazwy, program sam wpisuje ostatnią odległość od osi, spadek i światło z tej warstwy. Da się je zmienić.
+
+Nazwy dodane przez użytkownika zostają na stałe, także po zamknięciu aplikacji i ponownym wejściu. Wyjście bez zapisu czyści arkusz, ale nie kasuje listy nazw. Na liście szybkiego wyboru wracają Odsunięcie L (0,5m) i Odsunięcie P (0,5m). Domyślne oś, str L i str P zostają.
+
+Przykład: warstwa str L miała −3,50 m, spadek −2% i światło 2 cm. Nowe odbicie z nazwą str L przy osi 135,650 m dostaje te same liczby, a rzędna wychodzi 135,580 m. Przykład łaty zostaje: 102,580 m i odczyt 1869 mm, a punkt 102,595 m daje 1854 mm.
+

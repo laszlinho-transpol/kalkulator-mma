@@ -21,15 +21,16 @@ import { wybierzPdfTyczenia } from '../../../src/utils/tyczeniePdf';
 import { TYPOGRAFIA } from '../../../src/constants/styl';
 import {
   domknijRzedna, dopiszZeroOdczytu, formatujKilometraz, hiZPol, htmlTyczenia, kilometrazDoEdycji,
-  nowySzkicOsi, odczytajSesje, odczytajZapiski, poWpisieOdczytu, poWpisieRzednej, poWpisieSwiatla,
+  nazwyDoZapisu, nowySzkicOsi, odczytajNazwy, odczytajSesje, odczytajZapiski, poWpisieOdczytu, poWpisieRzednej, poWpisieSwiatla, polaczNazwy,
   przeliczPoHi, pustaPara, pustaSesja, pustySpadek, rozdzielGrupe, rzednaZeSwiatlem, sesjaMaDane, tekstRzednej,
-  tekstRzednejZMm, tekstTyczenia, ukladTabeli, uzupelnijOdbicie, widokRoznicy, zatwierdzGrupe,
+  tekstRzednejZMm, tekstTyczenia, ukladTabeli, uzupelnijOdbicie, widokRoznicy, wzorWarstwy, zatwierdzGrupe,
   type NazwaTyczenia, type ParaPol, type PunktTyczenia, type SesjaTyczenia, type SpadekSzkic, type TrybTyczenia, type ZapisekTyczenia,
 } from '../../../src/utils/tyczenieRzednych';
 
 const ZASADA = 'geodezja/tyczenie-rzednych';
 const KLUCZ_SESJI = '@mma:tyczenie-sesja';
 const KLUCZ_ZAPISKI = '@mma:tyczenie-zapiski';
+const KLUCZ_NAZW = '@mma:tyczenie-nazwy';
 
 function nastepnyLicznik(sesja: SesjaTyczenia, zapiski: ZapisekTyczenia[]): number {
   const ids = [
@@ -111,9 +112,10 @@ export default function TyczenieRzednychScreen() {
 
   useEffect(() => {
     let zyje = true;
-    Promise.all([AsyncStorage.getItem(KLUCZ_SESJI), AsyncStorage.getItem(KLUCZ_ZAPISKI)]).then(([a, b]) => {
+    Promise.all([AsyncStorage.getItem(KLUCZ_SESJI), AsyncStorage.getItem(KLUCZ_ZAPISKI), AsyncStorage.getItem(KLUCZ_NAZW)]).then(([a, b, c]) => {
       if (!zyje) return;
       const wczytana = odczytajSesje(a);
+      wczytana.nazwy = polaczNazwy(wczytana.nazwy, odczytajNazwy(c));
       const lista = odczytajZapiski(b);
       licznik.current = nastepnyLicznik(wczytana, lista);
       setSesja(wczytana);
@@ -132,6 +134,10 @@ export default function TyczenieRzednychScreen() {
   useEffect(() => {
     if (gotowe) void AsyncStorage.setItem(KLUCZ_ZAPISKI, JSON.stringify(zapiski));
   }, [zapiski, gotowe]);
+
+  useEffect(() => {
+    if (gotowe) void AsyncStorage.setItem(KLUCZ_NAZW, JSON.stringify(nazwyDoZapisu(sesja.nazwy)));
+  }, [sesja.nazwy, gotowe]);
 
   useEffect(() => {
     const byla = poprzedniaStrefa.current;
@@ -636,6 +642,8 @@ export default function TyczenieRzednychScreen() {
                 onZmien={(szkic) => setSesja((s) => ({ ...s, szkic }))}
                 onSpadki={(spadki) => setSesja((s) => ({ ...s, spadki }))}
                 onDodajNazwe={() => setMenedzer(true)}
+                punktyZrodla={sesja.punkty}
+                podpowiedzWarstwy
                 onGotowe={() => akceptuj(false)}
                 onZamknij={() => zamknijSzkic(false)}
                 onUsun={() => usunKilometraz(sesja.szkic?.kilometraz ?? '', false)}
@@ -869,6 +877,7 @@ function TabelaGeodety({
 
 function EdytorGrupy({
   punkt, spadki, hi, nazwy, przedrostek, widokStrefy, blad, moznaUsunac, pokazOdczyt,
+  punktyZrodla, podpowiedzWarstwy,
   onZmien, onSpadki, onDodajNazwe, onGotowe, onZamknij, onUsun, nowySpadekId,
 }: {
   punkt: PunktTyczenia;
@@ -880,6 +889,8 @@ function EdytorGrupy({
   blad: string;
   moznaUsunac: boolean;
   pokazOdczyt: boolean;
+  punktyZrodla?: PunktTyczenia[];
+  podpowiedzWarstwy?: boolean;
   onZmien: (punkt: PunktTyczenia) => void;
   onSpadki: (spadki: SpadekSzkic[]) => void;
   onDodajNazwe: () => void;
@@ -956,8 +967,26 @@ function EdytorGrupy({
         };
         return (
           <View key={spadek.id} style={[styles.panel, { borderColor: theme.colors.border, backgroundColor: theme.colors.background }]}>
-            <Etykieta tekst={`Odbicie ${indeks + 1}`} info="Minus w odległości to lewo od osi, plus to prawo. Minus w spadku to niżej, plus to wyżej. Rzędna i szerokość same liczą spadek." />
-            <NazwyWiersz nazwy={nazwy} wybrana={spadek.opis} onWybierz={(opis) => onSpadki(spadki.map((s, i) => (i === indeks ? { ...s, opis } : s)))} onDodaj={onDodajNazwe} />
+            <Etykieta tekst={`Odbicie ${indeks + 1}`} info="Minus w odległości to lewo od osi, plus to prawo. Minus w spadku to niżej, plus to wyżej. Po nazwie wchodzi ostatnia odległość, spadek i światło tej warstwy." />
+            <NazwyWiersz
+              nazwy={nazwy}
+              wybrana={spadek.opis}
+              onWybierz={(opis) => onSpadki(spadki.map((s, i) => {
+                if (i !== indeks) return s;
+                const wzor = podpowiedzWarstwy ? wzorWarstwy(punktyZrodla ?? [], spadki, opis, s.id) : null;
+                if (!wzor) return { ...s, opis };
+                return uzupelnijOdbicie({
+                  ...s,
+                  opis,
+                  odleglosc: wzor.odleglosc,
+                  procent: wzor.procent,
+                  kierunek: wzor.kierunek,
+                  swiatlo: wzor.swiatlo,
+                  zrodlo: 'spadek',
+                }, punkt.rzedna, 'odleglosc');
+              }))}
+              onDodaj={onDodajNazwe}
+            />
             <BlokLiczb strefa={`spadek-${spadek.id}-odleglosc`} widokStrefy={widokStrefy}>
               <PoleLiczby
                 etykieta="Odległość od osi"

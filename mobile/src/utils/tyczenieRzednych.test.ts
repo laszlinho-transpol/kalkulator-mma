@@ -1,10 +1,10 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  dopiszZeroOdczytu, formatujKilometraz, hiZPol, htmlTyczenia, odczytajSesje, ostatniKilometraz,
+  dopiszZeroOdczytu, formatujKilometraz, hiZPol, htmlTyczenia, nazwyDoZapisu, odczytajSesje, ostatniKilometraz, polaczNazwy,
   grupyKilometrazu, kolejnoscKolumn, poWpisieOdczytu, poWpisieRzednej, poWpisieSwiatla, przeliczPoHi, punktZeSpadku, pustaPara, pustaSesja, sesjaMaDane,
   pustyPunkt, pustySpadek, punktyZTekstuTabeli, rozdzielGrupe, rzednaOdsadzkiMm, rzednaZeSwiatlem, tabelaGeodety,
-  tekstOdczytuMm, tekstRzednej, ukladTabeli, uzupelnijOdbicie, widokRoznicy, wierszeDoWydruku, wysokoscInstrumentuM,
+  tekstOdczytuMm, tekstRzednej, ukladTabeli, uzupelnijOdbicie, widokRoznicy, wierszeDoWydruku, wysokoscInstrumentuM, wzorWarstwy,
   zatwierdzGrupe, type PunktTyczenia,
 } from './tyczenieRzednych';
 
@@ -230,5 +230,35 @@ describe('tyczenie po rzędnych', () => {
     assert.deepEqual(stary.nazwy.map((n) => n.tekst), ['oś', 'str L', 'str P']);
     assert.ok(!stary.nazwy.some((n) => n.tekst === 'Strona L'));
     assert.equal(odczytajSesje('nie-json').tryb, 'podstawowy');
+  });
+
+  it('odbicie bierze ostatnią warstwę, a własne nazwy zostają', () => {
+    const punkty = [
+      punkt({ id: '1', opis: 'str L', odleglosc: '-3,24', spadek: '2', kierunek: 'nizsza', swiatlo: '1,5' }),
+      punkt({ id: '2', opis: 'str L', odleglosc: '-3,50', spadek: '-2,00', kierunek: 'nizsza', swiatlo: '2' }),
+      punkt({ id: '3', opis: 'str P', odleglosc: '3,50', spadek: '2', kierunek: 'wyzsza', swiatlo: '' }),
+    ];
+    const wzor = wzorWarstwy(punkty, [], 'str L');
+    assert.equal(wzor?.odleglosc, '-3,50');
+    assert.equal(wzor?.procent, '-2,00');
+    assert.equal(wzor?.kierunek, 'nizsza');
+    assert.equal(wzor?.swiatlo, '2');
+    const uzupelnione = uzupelnijOdbicie({ ...pustySpadek('s', 'str L'), ...wzor, zrodlo: 'spadek' }, '135,650', 'odleglosc');
+    assert.equal(uzupelnione.rzedna, '135,580');
+    const zeSzkicu = wzorWarstwy(punkty, [
+      { ...pustySpadek('s9', 'Odsunięcie L (0,5m)'), odleglosc: '-0,50', procent: '2', kierunek: 'nizsza', swiatlo: '0,5' },
+    ], 'Odsunięcie L (0,5m)', 'inny');
+    assert.equal(zeSzkicu?.odleglosc, '-0,50');
+    assert.equal(zeSzkicu?.swiatlo, '0,5');
+    const puste = polaczNazwy(pustaSesja().nazwy, null);
+    assert.deepEqual(puste.map((n) => n.tekst), ['oś', 'str L', 'str P', 'Odsunięcie L (0,5m)', 'Odsunięcie P (0,5m)']);
+    assert.deepEqual(polaczNazwy(pustaSesja().nazwy, []).map((n) => n.tekst), ['oś', 'str L', 'str P']);
+    const zLinka = polaczNazwy(
+      [{ tekst: 'linka', widoczna: true }],
+      [{ tekst: 'Odsunięcie L (0,5m)', widoczna: true }],
+    );
+    assert.ok(zLinka.some((n) => n.tekst === 'linka'));
+    assert.ok(zLinka.some((n) => n.tekst === 'Odsunięcie P (0,5m)') === false);
+    assert.deepEqual(nazwyDoZapisu(puste).map((n) => n.tekst), ['Odsunięcie L (0,5m)', 'Odsunięcie P (0,5m)']);
   });
 });

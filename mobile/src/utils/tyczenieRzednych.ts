@@ -23,6 +23,9 @@ export const NAZWY_STARTOWE: NazwaTyczenia[] = [
   { tekst: 'str P', widoczna: true },
 ];
 
+/** Nazwy, które zniknęły z listy. Wracają raz, do trwałej pamięci. */
+export const NAZWY_PRZYWROCONE = ['Odsunięcie L (0,5m)', 'Odsunięcie P (0,5m)'] as const;
+
 export type ZrodloPola = 'wpis' | 'wyliczenie' | 'puste';
 export type KierunekSpadku = 'wyzsza' | 'nizsza';
 export type TrybTyczenia = 'podstawowy' | 'zaawansowany' | 'arkusz';
@@ -267,6 +270,46 @@ export function uzupelnijOdbicie(s: SpadekSzkic, baza: string, zmienione: 'odleg
   next.rzedna = tekstRzednejZMm(bazaMm + Math.round(signed * absOdl * 10));
   next.zrodlo = next.zrodlo || 'spadek';
   return next;
+}
+
+export interface WzorWarstwy {
+  odleglosc: string;
+  procent: string;
+  kierunek: KierunekSpadku;
+  swiatlo: string;
+}
+
+function wzorZPunktu(odleglosc: string, spadek: string, kierunek: KierunekSpadku | '', swiatlo: string): WzorWarstwy {
+  const signed = procentZeZnakiem(spadek, kierunek);
+  return {
+    odleglosc,
+    procent: signed == null ? spadek : tekstProcentuDoPola(signed),
+    kierunek: signed == null ? (kierunek === 'wyzsza' ? 'wyzsza' : 'nizsza') : (signed < 0 ? 'nizsza' : 'wyzsza'),
+    swiatlo,
+  };
+}
+
+/** Ostatnia odległość, spadek i światło zapisane pod tą nazwą. Najnowszy wpis wygrywa. */
+export function wzorWarstwy(
+  punkty: PunktTyczenia[],
+  spadki: SpadekSzkic[],
+  nazwa: string,
+  pominId = '',
+): WzorWarstwy | null {
+  const cel = nazwa.trim();
+  if (!cel) return null;
+  const trafione: WzorWarstwy[] = [];
+  for (const p of punkty) {
+    if (p.opis.trim() !== cel) continue;
+    if (!p.odleglosc.trim() && !p.spadek.trim() && !p.swiatlo.trim()) continue;
+    trafione.push(wzorZPunktu(p.odleglosc, p.spadek, p.kierunek, p.swiatlo));
+  }
+  for (const s of spadki) {
+    if (s.id === pominId || s.opis.trim() !== cel) continue;
+    if (!s.odleglosc.trim() && !s.procent.trim() && !s.swiatlo.trim()) continue;
+    trafione.push(wzorZPunktu(s.odleglosc, s.procent, s.kierunek, s.swiatlo));
+  }
+  return trafione.length > 0 ? trafione[trafione.length - 1] : null;
 }
 
 /** HI [m] = rzędna [m] + odczyt wstecz [mm] / 1000. Zostaje dla czytelności wzoru. */
@@ -999,11 +1042,40 @@ function punktZJson(x: Partial<PunktTyczenia>, i: number): PunktTyczenia {
   };
 }
 
+function czyNazwaSzybka(tekst: string): boolean {
+  return NAZWY_SZYBKIE.includes(tekst as typeof NAZWY_SZYBKIE[number]);
+}
+
 function wyroznijSzybkie(nazwy: NazwaTyczenia[]): NazwaTyczenia[] {
-  const wlasne = nazwy.filter((n) => !STARE_NAZWY.has(n.tekst) && !NAZWY_SZYBKIE.includes(n.tekst as typeof NAZWY_SZYBKIE[number]));
+  const wlasne = nazwy.filter((n) => !STARE_NAZWY.has(n.tekst) && !czyNazwaSzybka(n.tekst));
   const szybkie = NAZWY_SZYBKIE.map((t) => nazwy.find((n) => n.tekst === t) ?? { tekst: t, widoczna: true });
   const juz = new Set<string>(NAZWY_SZYBKIE);
   return [...szybkie, ...wlasne.filter((n) => (juz.has(n.tekst) ? false : (juz.add(n.tekst), true)))];
+}
+
+/** Nazwy dodane przez użytkownika. Domyślne oś, str L i str P tu nie wchodzą. */
+export function nazwyDoZapisu(nazwy: NazwaTyczenia[]): NazwaTyczenia[] {
+  return nazwy.filter((n) => n.tekst.trim() && !STARE_NAZWY.has(n.tekst) && !czyNazwaSzybka(n.tekst));
+}
+
+export function odczytajNazwy(json: string | null): NazwaTyczenia[] | null {
+  if (json == null) return null;
+  try {
+    const dane = JSON.parse(json);
+    if (!Array.isArray(dane)) return [];
+    return dane.map(nazwaZ).filter((n): n is NazwaTyczenia => n != null);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Skleja nazwy z sesji i z trwałej pamięci.
+ * Brak zapisu (null) przywraca odsunięcia, które zniknęły. Pusta tablica zostaje pusta.
+ */
+export function polaczNazwy(zSesji: NazwaTyczenia[], trwale: NazwaTyczenia[] | null): NazwaTyczenia[] {
+  const przywrocone = trwale ?? NAZWY_PRZYWROCONE.map((tekst) => ({ tekst, widoczna: true }));
+  return wyroznijSzybkie([...przywrocone, ...nazwyDoZapisu(zSesji)]);
 }
 
 /** Odczyt zapisanej sesji. Uszkodzony zapis wraca do pustego ekranu. */

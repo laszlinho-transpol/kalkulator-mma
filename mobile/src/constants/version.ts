@@ -2,7 +2,7 @@
 // WERSJA APLIKACJI + lista zmian (changelog)
 // ============================================================
 
-export const WERSJA_APLIKACJI = '1.8.85';
+export const WERSJA_APLIKACJI = '1.8.86';
 
 /** SHA wdrożenia Pages (`EXPO_PUBLIC_MMA_BUILD`) – widać, czy przeglądarka nie trzyma starego JS. */
 export const MMA_WEB_BUILD =
@@ -16,6 +16,16 @@ export interface WpisChangelog {
 }
 
 export const CHANGELOG: WpisChangelog[] = [
+  {
+    wersja: '1.8.86',
+    data: '2026-12-17',
+    tytul: 'Tyczenie: podpowiedź odbicia i trwałe nazwy',
+    zmiany: [
+      'Odbicie po nazwie wstawia ostatnią odległość, spadek i światło tej warstwy',
+      'Nazwy dodane przez użytkownika zostają po zamknięciu aplikacji',
+      'Na liście wracają Odsunięcie L (0,5m) i Odsunięcie P (0,5m)',
+    ],
+  },
   {
     wersja: '1.8.85',
     data: '2026-12-17',
