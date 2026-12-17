@@ -2,9 +2,9 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   dopiszZeroOdczytu, formatujKilometraz, hiZPol, htmlTyczenia, nazwyDoZapisu, odczytajSesje, odczytajZapiski, ostatniKilometraz, polaczNazwy,
-  grupyKilometrazu, kolejnoscKolumn, poWpisieOdczytu, poWpisieRzednej, poWpisieSwiatla, przeliczPoHi, punktZeSpadku, pustaPara, pustaSesja, sesjaMaDane,
+  grupyKilometrazu, kolejnoscKolumn, poWpisieOdczytu, poWpisieRzednej, poWpisieSwiatla, przeliczPoHi, punktZeSpadku, pustaPara, pustaSesja, sesjaDoZapisu, sesjaMaDane,
   pustyPunkt, pustySpadek, punktyZTekstuTabeli, rozdzielGrupe, rzednaOdsadzkiMm, rzednaZeSwiatlem, tabelaGeodety,
-  sesjaPoUruchomieniu, tekstOdczytuMm, tekstRzednej, ukladTabeli, uzupelnijOdbicie, widokRoznicy, wierszeDoWydruku, wysokoscInstrumentuM, wzorWarstwy,
+  sesjaPoUruchomieniu, tekstOdczytuMm, tekstRzednej, tekstRzednejWKomorce, ukladTabeli, uzupelnijOdbicie, widokRoznicy, wierszeDoWydruku, wysokoscInstrumentuM, wzorWarstwy,
   zatwierdzGrupe, type PunktTyczenia,
 } from './tyczenieRzednych';
 
@@ -276,8 +276,10 @@ describe('tyczenie po rzędnych', () => {
     assert.equal(zaaw.wiersze[0].komorki['str L'].odleglosc, '-3,50');
     assert.equal(zaaw.wiersze[0].komorki['linka'].odleglosc, '-5,00');
     assert.ok(!zaaw.widoczne.some((k) => k.klucz === 'oś|odleglosc'));
-    const arkusz = ukladTabeli(linka, { arkusz: true, wybor: { 'str P|spadek': false } });
-    assert.ok(!arkusz.widoczne.some((k) => k.pole === 'odleglosc'));
+    assert.equal(zaaw.wiersze[0].komorki['str P'].odleglosc, '+3,50');
+    const arkusz = ukladTabeli(linka, { arkusz: true, wybor: { 'str P|spadek': false, 'str L|odleglosc': false } });
+    assert.ok(arkusz.widoczne.some((k) => k.klucz === 'str P|odleglosc'));
+    assert.ok(!arkusz.widoczne.some((k) => k.klucz === 'str L|odleglosc'));
     assert.ok(arkusz.widoczne.some((k) => k.klucz === 'str L|spadek'));
     assert.ok(!arkusz.widoczne.some((k) => k.klucz === 'str P|spadek'));
     const sesja = pustaSesja();
@@ -297,5 +299,57 @@ describe('tyczenie po rzędnych', () => {
     assert.equal(zapis[0].nazwa, 'Trląg');
     assert.equal(zapis[0].sesja.punkty.length, 4);
     assert.equal(zapis[0].sesja.punkty[1].odleglosc, '-3,50');
+  });
+
+  it('zapis wraca ze spadkiem, odległością i światłem, a odczyt liczy się ze światłem', () => {
+    const zatwierdzone = zatwierdzGrupe([], punkt({
+      id: 'os', opis: 'oś', kilometraz: '0', rzedna: '135,650',
+    }), [
+      { ...pustySpadek('s', 'str L'), odleglosc: '-3,50', procent: '-2', kierunek: 'nizsza', swiatlo: '12' },
+      { ...pustySpadek('p', 'str P'), odleglosc: '3,80', procent: '2', kierunek: 'wyzsza', swiatlo: '0' },
+    ], null);
+    assert.equal(zatwierdzone.blad, '');
+    const sesja = pustaSesja();
+    sesja.punkty = zatwierdzone.punkty;
+    const plik = sesjaDoZapisu(sesja);
+    const json = JSON.stringify([{ id: 'z1', nazwa: 'Trląg', sesja: plik }]);
+    const wczytany = odczytajZapiski(json)[0].sesja.punkty;
+    const lewa = wczytany.find((p) => p.opis === 'str L');
+    const prawa = wczytany.find((p) => p.opis === 'str P');
+    assert.equal(lewa?.odleglosc, '-3,50');
+    assert.equal(lewa?.spadek, '-2');
+    assert.equal(lewa?.kierunek, 'nizsza');
+    assert.equal(lewa?.swiatlo, '12');
+    assert.equal(lewa?.rzedna, '135,580');
+    assert.equal(prawa?.odleglosc, '3,80');
+    assert.equal(tekstRzednejWKomorce(lewa!), '135,580 (+12 cm)');
+    assert.equal(tekstRzednejWKomorce({ ...pustaPara(), rzedna: '100,546', swiatlo: '12' }), '100,546 (+12 cm)');
+    const tabela = ukladTabeli(wczytany);
+    assert.equal(tabela.wiersze[0].komorki['str L'].rzedna, '135,580 (+12 cm)');
+    assert.equal(tabela.wiersze[0].komorki['str L'].odleglosc, '-3,50');
+    assert.equal(tabela.wiersze[0].komorki['str L'].spadek, '-2,00%');
+    assert.equal(tabela.wiersze[0].komorki['str P'].odleglosc, '+3,80');
+    const arkusz = ukladTabeli(wczytany, { arkusz: true });
+    assert.ok(arkusz.widoczne.some((k) => k.klucz === 'str L|odleglosc'));
+    assert.ok(arkusz.widoczne.some((k) => k.klucz === 'str P|odleglosc'));
+    const bezLewej = ukladTabeli(wczytany, { arkusz: true, wybor: { 'str L|odleglosc': false } });
+    assert.ok(!bezLewej.widoczne.some((k) => k.klucz === 'str L|odleglosc'));
+    assert.ok(bezLewej.widoczne.some((k) => k.klucz === 'str P|odleglosc'));
+    const pustaOdleglosc = ukladTabeli(wczytany, { arkusz: true });
+    assert.ok(!pustaOdleglosc.widoczne.some((k) => k.klucz === 'oś|odleglosc'));
+    const odkryta = ukladTabeli(wczytany, { arkusz: true, wybor: { 'oś|odleglosc': true } });
+    assert.ok(odkryta.widoczne.some((k) => k.klucz === 'oś|odleglosc'));
+    const pdf = htmlTyczenia('Trląg', wczytany, [], null, { arkusz: true, wybor: { 'str P|odleglosc': false } });
+    const html = pdf.split('MMA-TYCZENIE')[0];
+    assert.match(html, /135,580 \(\+12 cm\)/);
+    assert.match(html, /-3,50/);
+    assert.equal((html.match(/Odległość/g) ?? []).length, 1);
+    const hi = hiZPol('95,260', '1250');
+    const zLaty = poWpisieRzednej(hi, { ...pustaPara(), swiatlo: '12' }, '95,260');
+    assert.equal(zLaty.odczyt, '1130');
+    assert.equal(poWpisieRzednej(hi, pustaPara(), '95,260').odczyt, '1250');
+    const start = sesjaPoUruchomieniu(odczytajSesje(JSON.stringify(plik)));
+    assert.equal(start.punkty.length, 0);
+    assert.equal(odczytajZapiski(json)[0].sesja.punkty.length, 3);
   });
 });

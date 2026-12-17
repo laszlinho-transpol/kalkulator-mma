@@ -1009,3 +1009,19 @@ Tabela zaawansowana znowu pokazuje kolumnę odległości od osi. Przy osi 135,65
 
 Przykład łaty zostaje: 102,580 m i odczyt 1869 mm, a punkt 102,595 m daje 1854 mm.
 
+---
+
+## ETAP 35 – Zapis spadku, odległości i światła (1.8.88)
+**Data:** 2026-12-17
+**Status:** ✅ UKOŃCZONY
+**Branch:** `cursor/kalkulator-mma-tyczenie-rzednych-0a0b`
+**Wersja aplikacji:** 1.8.88
+
+Zapis w Zaawansowane trzyma spadek, odległość od osi ze znakiem i światło. Po zamknięciu aplikacji i wczytaniu pliku, na przykład Trląg, te pola wracają. To samo widać w Arkuszu tyczenia.
+
+Arkusz tyczenia ma kolumnę odległości od osi. Minus to lewo, plus to prawo. Ukrywanie kolumn zostaje tylko w tej zakładce: każda kolumna osobno, pusta chowa się sama i da się ją pokazać.
+
+Gdy punkt ma światło, przy rzędnej jest nawias: 135,580 (+12 cm). Odczyt na łacie liczy się od rzędnej wraz ze światłem. To samo jest w tabeli zaawansowanej, w arkuszu i w PDF z widocznych kolumn.
+
+Reszta zostaje: pusty start, nazwane zapisy, własne nazwy, kilometraż raz jako 0+000, brak odczytu w zaawansowanym. Przykład łaty: 102,580 m i odczyt 1869 mm, a punkt 102,595 m daje 1854 mm.
+

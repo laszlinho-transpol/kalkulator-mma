@@ -22,7 +22,7 @@ import { TYPOGRAFIA } from '../../../src/constants/styl';
 import {
   domknijRzedna, dopiszZeroOdczytu, formatujKilometraz, hiZPol, htmlTyczenia, kilometrazDoEdycji,
   nazwyDoZapisu, nowySzkicOsi, odczytajNazwy, odczytajSesje, odczytajZapiski, poWpisieOdczytu, poWpisieRzednej, poWpisieSwiatla, polaczNazwy,
-  przeliczPoHi, pustaPara, pustaSesja, pustySpadek, rozdzielGrupe, rzednaZeSwiatlem, sesjaMaDane, sesjaPoUruchomieniu, tekstRzednej,
+  przeliczPoHi, pustaPara, pustaSesja, pustySpadek, rozdzielGrupe, sesjaDoZapisu, sesjaMaDane, sesjaPoUruchomieniu, tekstRzednej, tekstRzednejWKomorce,
   tekstRzednejZMm, tekstTyczenia, ukladTabeli, uzupelnijOdbicie, wartoscKolumny, widokRoznicy, wzorWarstwy, zatwierdzGrupe,
   type NazwaTyczenia, type ParaPol, type PunktTyczenia, type SesjaTyczenia, type SpadekSzkic, type TrybTyczenia, type ZapisekTyczenia,
 } from '../../../src/utils/tyczenieRzednych';
@@ -110,6 +110,7 @@ export default function TyczenieRzednychScreen() {
   const [pytanieWyjscia, setPytanieWyjscia] = useState<'' | 'wstecz' | 'menu'>('');
   const [wyborKolumn, setWyborKolumn] = useState<Record<string, boolean>>({});
   const blokujZapis = useRef(false);
+  const zapiskiWczytane = useRef(false);
 
   useEffect(() => {
     let zyje = true;
@@ -120,6 +121,7 @@ export default function TyczenieRzednychScreen() {
       const lista = odczytajZapiski(b);
       licznik.current = nastepnyLicznik(wczytana, lista);
       setSesja(wczytana);
+      zapiskiWczytane.current = true;
       setZapiski(lista);
       const otwarty = lista.find((z) => z.id === wczytana.arkuszZapisId);
       if (otwarty) setNazwaZapisu(otwarty.nazwa);
@@ -133,7 +135,7 @@ export default function TyczenieRzednychScreen() {
   }, [sesja, gotowe]);
 
   useEffect(() => {
-    if (gotowe) void AsyncStorage.setItem(KLUCZ_ZAPISKI, JSON.stringify(zapiski));
+    if (gotowe && zapiskiWczytane.current) void AsyncStorage.setItem(KLUCZ_ZAPISKI, JSON.stringify(zapiski));
   }, [zapiski, gotowe]);
 
   useEffect(() => {
@@ -264,7 +266,7 @@ export default function TyczenieRzednychScreen() {
     };
   };
 
-  const zapiszPodNazwa = () => {
+  const zapiszPodNazwa = async () => {
     const nazwa = nazwaZapisu.trim();
     if (!nazwa) {
       setKomunikat('Wpisz nazwę zapisku.');
@@ -276,12 +278,16 @@ export default function TyczenieRzednychScreen() {
       return;
     }
     setBladGrupy('');
-    setSesja(gotowa.sesja);
+    const sesjaPliku = sesjaDoZapisu(gotowa.sesja);
+    setSesja(sesjaPliku);
     const istniejacy = zapiski.find((z) => z.nazwa.toLowerCase() === nazwa.toLowerCase());
     const id = istniejacy?.id ?? nowyId('z');
-    const wpis: ZapisekTyczenia = { id, nazwa, sesja: gotowa.sesja };
-    setZapiski((lista) => (istniejacy ? lista.map((z) => (z.id === id ? wpis : z)) : [wpis, ...lista]));
+    const wpis: ZapisekTyczenia = { id, nazwa, sesja: sesjaPliku };
+    const lista = istniejacy ? zapiski.map((z) => (z.id === id ? wpis : z)) : [wpis, ...zapiski];
+    zapiskiWczytane.current = true;
+    setZapiski(lista);
     setOtwartyZapis(id);
+    await AsyncStorage.setItem(KLUCZ_ZAPISKI, JSON.stringify(lista));
     setKomunikat(`Zapisane: ${nazwa}.`);
   };
 
@@ -315,7 +321,7 @@ export default function TyczenieRzednychScreen() {
     setKomunikat(`Wczytano: ${z.nazwa}.`);
   };
 
-  const zapiszArkusz = () => {
+  const zapiszArkusz = async () => {
     const z = zapiski.find((x) => x.id === sesja.arkuszZapisId);
     if (!z) {
       setKomunikat('Najpierw wczytaj zapisany arkusz.');
@@ -327,14 +333,18 @@ export default function TyczenieRzednychScreen() {
       return;
     }
     setBladGrupy('');
-    setSesja(gotowa.sesja);
-    const sesjaZapisu: SesjaTyczenia = {
+    const sesjaPliku = sesjaDoZapisu(gotowa.sesja);
+    setSesja(sesjaPliku);
+    const sesjaZapisu: SesjaTyczenia = sesjaDoZapisu({
       ...z.sesja,
-      punkty: gotowa.sesja.arkuszPunkty,
-      rzednaRepera: gotowa.sesja.rzednaRepera,
-      odczytRepera: gotowa.sesja.odczytRepera,
-    };
-    setZapiski((lista) => lista.map((x) => (x.id === z.id ? { ...x, sesja: sesjaZapisu } : x)));
+      punkty: sesjaPliku.arkuszPunkty,
+      rzednaRepera: sesjaPliku.rzednaRepera,
+      odczytRepera: sesjaPliku.odczytRepera,
+    });
+    const lista = zapiski.map((x) => (x.id === z.id ? { ...x, sesja: sesjaZapisu } : x));
+    zapiskiWczytane.current = true;
+    setZapiski(lista);
+    await AsyncStorage.setItem(KLUCZ_ZAPISKI, JSON.stringify(lista));
     setKomunikat(`Zapisane: ${z.nazwa}.`);
   };
 
@@ -852,7 +862,7 @@ function TabelaGeodety({
       <Text style={{ textAlign: 'center', fontSize: duzy ? 11 : 10, fontWeight: '800', color: theme.colors.text }}>{tekst}</Text>
     </View>
   );
-  const szer = (pole: string) => (pole === 'odczyt' ? 56 : pole === 'spadek' || pole === 'odleglosc' ? 68 : 78);
+  const szer = (pole: string) => (pole === 'odczyt' ? 56 : pole === 'spadek' || pole === 'odleglosc' ? 72 : 148);
   const grupy: { nazwa: string; kolumny: typeof widoczne }[] = [];
   for (const kol of widoczne) {
     const ostatnia = grupy[grupy.length - 1];
@@ -987,9 +997,9 @@ function EdytorGrupy({
           />
         </BlokLiczb>
       ) : null}
-      {rzednaZeSwiatlem(punkt) ? (
-        <Text style={{ color: theme.colors.info, fontWeight: '800' }} accessibilityLabel={`Rzędna ze światłem ${rzednaZeSwiatlem(punkt)} m`}>
-          {`Rzędna ze światłem ${rzednaZeSwiatlem(punkt)} m`}
+      {tekstRzednejWKomorce(punkt).includes('(') ? (
+        <Text style={{ color: theme.colors.info, fontWeight: '800' }} accessibilityLabel={`Rzędna w tabeli ${tekstRzednejWKomorce(punkt)}`}>
+          {tekstRzednejWKomorce(punkt)}
         </Text>
       ) : null}
       {spadki.length === 0 ? (

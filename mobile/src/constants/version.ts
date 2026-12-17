@@ -2,7 +2,7 @@
 // WERSJA APLIKACJI + lista zmian (changelog)
 // ============================================================
 
-export const WERSJA_APLIKACJI = '1.8.87';
+export const WERSJA_APLIKACJI = '1.8.88';
 
 /** SHA wdrożenia Pages (`EXPO_PUBLIC_MMA_BUILD`) – widać, czy przeglądarka nie trzyma starego JS. */
 export const MMA_WEB_BUILD =
@@ -16,6 +16,16 @@ export interface WpisChangelog {
 }
 
 export const CHANGELOG: WpisChangelog[] = [
+  {
+    wersja: '1.8.88',
+    data: '2026-12-17',
+    tytul: 'Tyczenie: zapis spadku, odległości i światła',
+    zmiany: [
+      'Zapisany plik po restarcie wraca ze spadkiem, odległością ze znakiem i światłem',
+      'Arkusz tyczenia ma kolumnę odległości od osi. Każdą kolumnę chowa się osobno',
+      'Światło jest przy rzędnej: 100,546 (+12 cm). Odczyt liczy się od rzędnej wraz ze światłem',
+    ],
+  },
   {
     wersja: '1.8.87',
     data: '2026-12-17',

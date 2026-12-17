@@ -193,11 +193,30 @@ export function tekstRzednej(tekst: string): string {
   return mm == null ? tekst : tekstRzednejZMm(mm);
 }
 
-/** Rzędna pokazywana w arkuszu: wpisana wysokość plus światło. */
+/** Rzędna pokazywana w arkuszu: wpisana wysokość plus światło. Zostaje do liczenia odczytu. */
 export function rzednaZeSwiatlem(para: ParaPol): string {
   const h = mmZTekstuM(para.rzedna);
   if (h == null) return '';
   return tekstRzednejZMm(h + mmSwiatlaCm(para.swiatlo));
+}
+
+/** Światło do nawiasu przy rzędnej: +12 cm, −1,5 cm. Zero nie wchodzi. */
+export function tekstSwiatlaCm(tekst: string): string {
+  const n = liczbaZTekstu(tekst);
+  if (n == null || !tekst.trim() || Math.abs(n) < 0.05) return '';
+  const abs = Math.abs(n);
+  const body = Math.abs(abs - Math.round(abs)) < 0.05
+    ? String(Math.round(abs))
+    : abs.toFixed(1).replace('.', ',');
+  return `${n < 0 ? '-' : '+'}${body} cm`;
+}
+
+/** Komórka rzędnej. Światło jest obok, w nawiasie: 100,546 (+12 cm). */
+export function tekstRzednejWKomorce(para: ParaPol): string {
+  if (!para.rzedna.trim() || mmZTekstuM(para.rzedna) == null) return '';
+  const wysokosc = tekstRzednej(para.rzedna);
+  const swiatlo = tekstSwiatlaCm(para.swiatlo);
+  return swiatlo ? `${wysokosc} (${swiatlo})` : wysokosc;
 }
 
 export function tekstSpadku(punkt: { spadek: string; kierunek: KierunekSpadku | '' }): string {
@@ -218,6 +237,14 @@ export function tekstOdleglosci(tekst: string): string {
   if (n == null) return '';
   const ujemna = n < 0;
   return `${ujemna ? '-' : ''}${Math.abs(n).toFixed(2).replace('.', ',')}`;
+}
+
+/** W tabeli plus jest na prawo od osi, minus na lewo. */
+export function tekstOdleglosciZeZnakiem(tekst: string): string {
+  const n = liczbaZTekstu(tekst);
+  const body = tekstOdleglosci(tekst);
+  if (n == null || n <= 0) return body;
+  return `+${body}`;
 }
 
 export function tekstProcentuZLiczby(n: number): string {
@@ -668,7 +695,7 @@ export function wierszeDoWydruku(punkty: PunktTyczenia[]): WierszWydruku[] {
     return {
       kilometraz: metry == null ? '' : formatujKilometraz(p.kilometraz),
       opis: p.opis.trim(),
-      rzedna: rzednaZeSwiatlem(p) || p.rzedna.trim(),
+      rzedna: tekstRzednejWKomorce(p),
       odczyt: p.odczyt.trim() ? dopiszZeroOdczytu(p.odczyt.trim()) : '',
       przerwaPrzed,
     };
@@ -777,13 +804,13 @@ export function tabelaGeodety(punkty: PunktTyczenia[]): WierszGeodety[] {
     for (const p of grupa.punkty) {
       const klucz = kluczNazwy(p.opis, p.odleglosc);
       const kom = komorki[klucz] ?? pustaKomorkaNazwy();
-      const rzedna = rzednaZeSwiatlem(p) || p.rzedna.trim();
-      kom.rzednaWyliczona = kom.rzednaWyliczona || p.zrodloRzednej === 'wyliczenie' || !!p.swiatlo.trim();
+      const rzedna = tekstRzednejWKomorce(p);
+      kom.rzednaWyliczona = kom.rzednaWyliczona || p.zrodloRzednej === 'wyliczenie';
       kom.rzedna = dolaczTekst(kom.rzedna, rzedna);
       const odczyt = p.odczyt.trim() ? dopiszZeroOdczytu(p.odczyt) : '';
       kom.odczytWyliczony = kom.odczytWyliczony || p.zrodloOdczytu === 'wyliczenie';
       kom.odczyt = dolaczTekst(kom.odczyt, odczyt);
-      kom.odleglosc = dolaczTekst(kom.odleglosc, tekstOdleglosci(p.odleglosc));
+      kom.odleglosc = dolaczTekst(kom.odleglosc, tekstOdleglosciZeZnakiem(p.odleglosc));
       kom.spadek = dolaczTekst(kom.spadek, tekstSpadkuPunktu(p));
       komorki[klucz] = kom;
     }
@@ -799,7 +826,9 @@ const ETYKIETA_POLA: Record<PoleKolumny, string> = {
 };
 
 export function definicjeKolumn(nazwy: KolumnaNazwy[], zOdczytem: boolean): KolumnaPola[] {
-  const pola: PoleKolumny[] = zOdczytem ? ['rzedna', 'odczyt', 'spadek'] : ['rzedna', 'odleglosc', 'spadek'];
+  const pola: PoleKolumny[] = zOdczytem
+    ? ['rzedna', 'odleglosc', 'odczyt', 'spadek']
+    : ['rzedna', 'odleglosc', 'spadek'];
   return nazwy.flatMap((n) => pola
     .filter((pole) => !(n.klucz === NAZWA_OSI && pole === 'spadek' && !zOdczytem))
     .map((pole) => ({
@@ -1004,12 +1033,48 @@ function zrodloZ(z: unknown): ZrodloPola {
   return z === 'wpis' || z === 'wyliczenie' ? z : 'puste';
 }
 
+function tekstZ(v: unknown): string {
+  if (typeof v === 'string') return v;
+  if (typeof v === 'number' && Number.isFinite(v)) return String(v).replace('.', ',');
+  return '';
+}
+
+/** Kopia punktu do pliku. Spadek, odległość, znak i światło mają wrócić po restarcie. */
+export function punktDoZapisu(p: PunktTyczenia): PunktTyczenia {
+  return {
+    id: p.id,
+    opis: p.opis,
+    kilometraz: p.kilometraz,
+    rzedna: p.rzedna,
+    odczyt: p.odczyt,
+    swiatlo: p.swiatlo,
+    zrodloRzednej: p.zrodloRzednej,
+    zrodloOdczytu: p.zrodloOdczytu,
+    zrodloSwiatla: p.zrodloSwiatla,
+    odleglosc: p.odleglosc,
+    spadek: p.spadek,
+    kierunek: p.kierunek,
+  };
+}
+
+export function sesjaDoZapisu(s: SesjaTyczenia): SesjaTyczenia {
+  return {
+    ...s,
+    punkty: s.punkty.map(punktDoZapisu),
+    arkuszPunkty: s.arkuszPunkty.map(punktDoZapisu),
+    szkic: s.szkic ? punktDoZapisu(s.szkic) : null,
+    szkicArkusz: s.szkicArkusz ? punktDoZapisu(s.szkicArkusz) : null,
+    spadki: s.spadki.map((x) => ({ ...x })),
+    spadkiArkusz: s.spadkiArkusz.map((x) => ({ ...x })),
+  };
+}
+
 function paraZJson(x: unknown): ParaPol {
   const o = x && typeof x === 'object' ? x as Partial<ParaPol> : {};
   return {
-    rzedna: typeof o.rzedna === 'string' ? o.rzedna : '',
-    odczyt: typeof o.odczyt === 'string' ? o.odczyt : '',
-    swiatlo: typeof o.swiatlo === 'string' ? o.swiatlo : '',
+    rzedna: tekstZ(o.rzedna),
+    odczyt: tekstZ(o.odczyt),
+    swiatlo: tekstZ(o.swiatlo),
     zrodloRzednej: zrodloZ(o.zrodloRzednej),
     zrodloOdczytu: zrodloZ(o.zrodloOdczytu),
     zrodloSwiatla: zrodloZ(o.zrodloSwiatla),
@@ -1043,10 +1108,10 @@ function punktZJson(x: Partial<PunktTyczenia>, i: number): PunktTyczenia {
   return {
     ...paraZJson(x),
     id: typeof x.id === 'string' ? x.id : `p${i + 1}`,
-    opis: typeof x.opis === 'string' ? x.opis : '',
-    kilometraz: typeof x.kilometraz === 'string' ? x.kilometraz : '',
-    odleglosc: typeof x.odleglosc === 'string' ? x.odleglosc : '',
-    spadek: typeof x.spadek === 'string' ? x.spadek : '',
+    opis: tekstZ(x.opis),
+    kilometraz: tekstZ(x.kilometraz),
+    odleglosc: tekstZ(x.odleglosc),
+    spadek: tekstZ(x.spadek),
     kierunek: x.kierunek === 'wyzsza' || x.kierunek === 'nizsza' ? x.kierunek : '',
   };
 }
