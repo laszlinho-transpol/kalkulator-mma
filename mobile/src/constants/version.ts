@@ -2,7 +2,7 @@
 // WERSJA APLIKACJI + lista zmian (changelog)
 // ============================================================
 
-export const WERSJA_APLIKACJI = '1.8.88';
+export const WERSJA_APLIKACJI = '1.8.89';
 
 /** SHA wdrożenia Pages (`EXPO_PUBLIC_MMA_BUILD`) – widać, czy przeglądarka nie trzyma starego JS. */
 export const MMA_WEB_BUILD =
@@ -16,6 +16,16 @@ export interface WpisChangelog {
 }
 
 export const CHANGELOG: WpisChangelog[] = [
+  {
+    wersja: '1.8.89',
+    data: '2026-12-23',
+    tytul: 'Arkusz tyczenia: filtr, ptaszki i osobny zapis',
+    zmiany: [
+      'Filtruj zostawia w arkuszu tylko kilometraże od–do. Na start jest cały wpisany zakres',
+      'Ptaszek przed wierszem robi czcionkę szarą i blokuje edycję. Odznaczenie przywraca wiersz',
+      'Zapis arkusza jest osobnym plikiem z datą i godziną. Można go nadpisać albo zapisać kopię w folderze',
+    ],
+  },
   {
     wersja: '1.8.88',
     data: '2026-12-17',

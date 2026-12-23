@@ -2,10 +2,10 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   dopiszZeroOdczytu, formatujKilometraz, hiZPol, htmlTyczenia, nazwyDoZapisu, odczytajSesje, odczytajZapiski, ostatniKilometraz, polaczNazwy,
-  grupyKilometrazu, kolejnoscKolumn, poWpisieOdczytu, poWpisieRzednej, poWpisieSwiatla, przeliczPoHi, punktZeSpadku, pustaPara, pustaSesja, sesjaDoZapisu, sesjaMaDane,
+  grupyKilometrazu, kolejnoscKolumn, odczytajFoldery, poWpisieOdczytu, poWpisieRzednej, poWpisieSwiatla, przeliczPoHi, punktZeSpadku, pustaPara, pustaSesja, punktyWFiltrze, sesjaDoZapisu, sesjaMaDane,
   pustyPunkt, pustySpadek, punktyZTekstuTabeli, rozdzielGrupe, rzednaOdsadzkiMm, rzednaZeSwiatlem, tabelaGeodety,
-  sesjaPoUruchomieniu, tekstOdczytuMm, tekstRzednej, tekstRzednejWKomorce, ukladTabeli, uzupelnijOdbicie, widokRoznicy, wierszeDoWydruku, wysokoscInstrumentuM, wzorWarstwy,
-  zatwierdzGrupe, type PunktTyczenia,
+  sesjaPoUruchomieniu, tekstCzasuZapisu, tekstOdczytuMm, tekstRzednej, tekstRzednejWKomorce, ukladTabeli, uzupelnijOdbicie, widokRoznicy, wierszeDoWydruku, wysokoscInstrumentuM, wzorWarstwy,
+  zakresKilometrazu, zapisekArkusza, zatwierdzGrupe, type PunktTyczenia,
 } from './tyczenieRzednych';
 
 const HI = 96510;
@@ -351,5 +351,63 @@ describe('tyczenie po rzędnych', () => {
     const start = sesjaPoUruchomieniu(odczytajSesje(JSON.stringify(plik)));
     assert.equal(start.punkty.length, 0);
     assert.equal(odczytajZapiski(json)[0].sesja.punkty.length, 3);
+  });
+
+  it('filtr arkusza zostawia kilometraże od–do, a zapis arkusza nie rusza pliku z Zaawansowane', () => {
+    const punkty = [
+      punkt({ id: 'a', opis: 'oś', kilometraz: '0', rzedna: '135,650' }),
+      punkt({ id: 'b', opis: 'oś', kilometraz: '10', rzedna: '135,640' }),
+      punkt({ id: 'c', opis: 'oś', kilometraz: '20', rzedna: '135,630' }),
+    ];
+    assert.deepEqual(zakresKilometrazu(punkty), { od: '0+000', doKm: '0+020' });
+    const wZakresie = punktyWFiltrze(punkty, true, '0+010', '0+010');
+    assert.equal(wZakresie.length, 1);
+    assert.equal(formatujKilometraz(wZakresie[0].kilometraz), '0+010');
+    assert.equal(punktyWFiltrze(punkty, true, '10', '20').map((p) => formatujKilometraz(p.kilometraz)).join(','), '0+010,0+020');
+    assert.equal(punktyWFiltrze(punkty, false, '0+010', '0+010').length, 3);
+
+    const zaawansowany = pustaSesja();
+    zaawansowany.punkty = punkty;
+    const plikZaawansowany = {
+      id: 'z1',
+      nazwa: 'Trląg',
+      sesja: sesjaDoZapisu(zaawansowany),
+    };
+    const arkusz = pustaSesja();
+    arkusz.arkuszPunkty = punkty;
+    arkusz.punkty = punkty;
+    arkusz.arkuszOdhaczone = ['0+010'];
+    arkusz.arkuszFiltrOd = '0+010';
+    arkusz.arkuszFiltrDo = '0+010';
+    arkusz.arkuszFiltrAktywny = true;
+    const kiedy = '2026-12-23T09:15:00.000Z';
+    const json = JSON.stringify([
+      plikZaawansowany,
+      {
+        id: 'z2',
+        nazwa: 'Trląg arkusz',
+        rodzaj: 'arkusz',
+        folder: 'Budowa A',
+        zmieniono: kiedy,
+        sesja: sesjaDoZapisu(arkusz),
+      },
+    ]);
+    const lista = odczytajZapiski(json);
+    assert.equal(lista.length, 2);
+    assert.equal(zapisekArkusza(lista[0]), false);
+    assert.equal(lista[0].nazwa, 'Trląg');
+    assert.equal(lista[0].sesja.punkty.length, 3);
+    assert.equal(lista[0].sesja.punkty[0].rzedna, '135,650');
+    assert.equal(zapisekArkusza(lista[1]), true);
+    assert.equal(lista[1].folder, 'Budowa A');
+    assert.equal(lista[1].sesja.arkuszOdhaczone.join(','), '0+010');
+    assert.equal(lista[1].sesja.arkuszFiltrAktywny, true);
+    assert.equal(lista[1].sesja.arkuszFiltrOd, '0+010');
+    assert.equal(lista[1].sesja.arkuszFiltrDo, '0+010');
+    assert.equal(tekstCzasuZapisu(lista[1].zmieniono), '23.12.2026 10:15');
+    assert.deepEqual(odczytajFoldery(JSON.stringify(['Budowa A', ' budowa a ', ''])), ['Budowa A']);
+    const stary = odczytajZapiski(JSON.stringify([{ id: 'z1', nazwa: 'Trląg', sesja: sesjaDoZapisu(zaawansowany) }]));
+    assert.equal(stary[0].rodzaj, 'zaawansowany');
+    assert.equal(tekstRzednejWKomorce({ ...pustaPara(), rzedna: '135,580', swiatlo: '12' }), '135,580 (+12 cm)');
   });
 });

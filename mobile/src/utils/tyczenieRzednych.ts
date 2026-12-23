@@ -93,6 +93,11 @@ export interface SesjaTyczenia {
   arkuszZapisId: string;
   szkicArkusz: PunktTyczenia | null;
   spadkiArkusz: SpadekSzkic[];
+  /** Kilometraże odhaczone w arkuszu. Ptaszek = niwelacja na tym kilometrażu jest zrobiona. */
+  arkuszOdhaczone: string[];
+  arkuszFiltrOd: string;
+  arkuszFiltrDo: string;
+  arkuszFiltrAktywny: boolean;
 }
 
 export function pustaPara(): ParaPol {
@@ -118,6 +123,10 @@ export function pustaSesja(): SesjaTyczenia {
     arkuszZapisId: '',
     szkicArkusz: null,
     spadkiArkusz: [],
+    arkuszOdhaczone: [],
+    arkuszFiltrOd: '',
+    arkuszFiltrDo: '',
+    arkuszFiltrAktywny: false,
   };
 }
 
@@ -1066,6 +1075,7 @@ export function sesjaDoZapisu(s: SesjaTyczenia): SesjaTyczenia {
     szkicArkusz: s.szkicArkusz ? punktDoZapisu(s.szkicArkusz) : null,
     spadki: s.spadki.map((x) => ({ ...x })),
     spadkiArkusz: s.spadkiArkusz.map((x) => ({ ...x })),
+    arkuszOdhaczone: [...s.arkuszOdhaczone],
   };
 }
 
@@ -1213,16 +1223,31 @@ export function odczytajSesje(json: string | null): SesjaTyczenia {
       arkuszZapisId: typeof d.arkuszZapisId === 'string' ? d.arkuszZapisId : '',
       szkicArkusz,
       spadkiArkusz,
+      arkuszOdhaczone: listaKilometrazy(d.arkuszOdhaczone),
+      arkuszFiltrOd: typeof d.arkuszFiltrOd === 'string' ? d.arkuszFiltrOd : '',
+      arkuszFiltrDo: typeof d.arkuszFiltrDo === 'string' ? d.arkuszFiltrDo : '',
+      arkuszFiltrAktywny: d.arkuszFiltrAktywny === true,
     };
   } catch {
     return pusta;
   }
 }
 
+export type RodzajZapisku = 'zaawansowany' | 'arkusz';
+
 export interface ZapisekTyczenia {
   id: string;
   nazwa: string;
   sesja: SesjaTyczenia;
+  /** Brak pola w starym pliku znaczy zapis z Zaawansowane. */
+  rodzaj: RodzajZapisku;
+  folder: string;
+  /** ISO ostatniej zmiany. Pusty, gdy plik powstał przed datą zapisu. */
+  zmieniono: string;
+}
+
+export function zapisekArkusza(z: ZapisekTyczenia): boolean {
+  return z.rodzaj === 'arkusz';
 }
 
 export function odczytajZapiski(json: string | null): ZapisekTyczenia[] {
@@ -1234,8 +1259,95 @@ export function odczytajZapiski(json: string | null): ZapisekTyczenia[] {
       if (!z || typeof z !== 'object') return [];
       const x = z as Partial<ZapisekTyczenia>;
       if (typeof x.id !== 'string' || typeof x.nazwa !== 'string' || !x.nazwa.trim()) return [];
-      return [{ id: x.id, nazwa: x.nazwa.trim(), sesja: odczytajSesje(JSON.stringify(x.sesja ?? {})) }];
+      return [{
+        id: x.id,
+        nazwa: x.nazwa.trim(),
+        sesja: odczytajSesje(JSON.stringify(x.sesja ?? {})),
+        rodzaj: x.rodzaj === 'arkusz' ? 'arkusz' : 'zaawansowany',
+        folder: typeof x.folder === 'string' ? x.folder.trim() : '',
+        zmieniono: typeof x.zmieniono === 'string' ? x.zmieniono : '',
+      }];
     });
+  } catch {
+    return [];
+  }
+}
+
+function listaKilometrazy(x: unknown): string[] {
+  if (!Array.isArray(x)) return [];
+  const wynik: string[] = [];
+  for (const wpis of x) {
+    if (typeof wpis !== 'string') continue;
+    const km = formatujKilometraz(wpis);
+    if (!km || wynik.includes(km)) continue;
+    wynik.push(km);
+  }
+  return wynik;
+}
+
+/** Najmniejszy i największy kilometraż z wpisanych wierszy. */
+export function zakresKilometrazu(punkty: { kilometraz: string }[]): { od: string; doKm: string } {
+  const metry = punkty.map((p) => metryKilometrazu(p.kilometraz)).filter((n): n is number => n != null);
+  if (metry.length === 0) return { od: '', doKm: '' };
+  return {
+    od: formatujKilometraz(String(Math.min(...metry))),
+    doKm: formatujKilometraz(String(Math.max(...metry))),
+  };
+}
+
+/** Kilometraż leży w zakresie od–do, łącznie z krańcami. Puste pole nie zawęża tej strony. */
+export function kilometrazWZakresie(km: string, od: string, doKm: string): boolean {
+  const m = metryKilometrazu(km);
+  if (m == null) return false;
+  const a = metryKilometrazu(od);
+  const b = metryKilometrazu(doKm);
+  if (a == null && b == null) return true;
+  const dol = a == null ? b! : b == null ? a : Math.min(a, b);
+  const gora = a == null ? b! : b == null ? a : Math.max(a, b);
+  return m >= dol && m <= gora;
+}
+
+export function punktyWFiltrze(
+  punkty: PunktTyczenia[],
+  aktywny: boolean,
+  od: string,
+  doKm: string,
+): PunktTyczenia[] {
+  if (!aktywny) return punkty;
+  return punkty.filter((p) => kilometrazWZakresie(p.kilometraz, od, doKm));
+}
+
+/** Data i godzina zapisu w czasie polskim, na przykład 23.12.2026 10:15. */
+export function tekstCzasuZapisu(iso: string): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const czesci = new Intl.DateTimeFormat('pl-PL', {
+    timeZone: 'Europe/Warsaw',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(d);
+  const wez = (typ: Intl.DateTimeFormatPartTypes) => czesci.find((c) => c.type === typ)?.value ?? '';
+  return `${wez('day')}.${wez('month')}.${wez('year')} ${wez('hour')}:${wez('minute')}`;
+}
+
+export function odczytajFoldery(json: string | null): string[] {
+  if (!json) return [];
+  try {
+    const lista = JSON.parse(json);
+    if (!Array.isArray(lista)) return [];
+    const wynik: string[] = [];
+    for (const x of lista) {
+      if (typeof x !== 'string') continue;
+      const nazwa = x.trim();
+      if (!nazwa || wynik.some((f) => f.toLowerCase() === nazwa.toLowerCase())) continue;
+      wynik.push(nazwa);
+    }
+    return wynik;
   } catch {
     return [];
   }

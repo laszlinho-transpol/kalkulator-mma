@@ -21,9 +21,9 @@ import { wybierzPdfTyczenia } from '../../../src/utils/tyczeniePdf';
 import { TYPOGRAFIA } from '../../../src/constants/styl';
 import {
   domknijRzedna, dopiszZeroOdczytu, formatujKilometraz, hiZPol, htmlTyczenia, kilometrazDoEdycji,
-  nazwyDoZapisu, nowySzkicOsi, odczytajNazwy, odczytajSesje, odczytajZapiski, poWpisieOdczytu, poWpisieRzednej, poWpisieSwiatla, polaczNazwy,
-  przeliczPoHi, pustaPara, pustaSesja, pustySpadek, rozdzielGrupe, sesjaDoZapisu, sesjaMaDane, sesjaPoUruchomieniu, tekstRzednej, tekstRzednejWKomorce,
-  tekstRzednejZMm, tekstTyczenia, ukladTabeli, uzupelnijOdbicie, wartoscKolumny, widokRoznicy, wzorWarstwy, zatwierdzGrupe,
+  nazwyDoZapisu, nowySzkicOsi, odczytajFoldery, odczytajNazwy, odczytajSesje, odczytajZapiski, poWpisieOdczytu, poWpisieRzednej, poWpisieSwiatla, polaczNazwy,
+  przeliczPoHi, pustaPara, pustaSesja, pustySpadek, punktyWFiltrze, rozdzielGrupe, sesjaDoZapisu, sesjaMaDane, sesjaPoUruchomieniu, tekstCzasuZapisu, tekstRzednej, tekstRzednejWKomorce,
+  tekstRzednejZMm, tekstTyczenia, ukladTabeli, uzupelnijOdbicie, wartoscKolumny, widokRoznicy, wzorWarstwy, zakresKilometrazu, zapisekArkusza, zatwierdzGrupe,
   type NazwaTyczenia, type ParaPol, type PunktTyczenia, type SesjaTyczenia, type SpadekSzkic, type TrybTyczenia, type ZapisekTyczenia,
 } from '../../../src/utils/tyczenieRzednych';
 
@@ -31,6 +31,7 @@ const ZASADA = 'geodezja/tyczenie-rzednych';
 const KLUCZ_SESJI = '@mma:tyczenie-sesja';
 const KLUCZ_ZAPISKI = '@mma:tyczenie-zapiski';
 const KLUCZ_NAZW = '@mma:tyczenie-nazwy';
+const KLUCZ_FOLDERY = '@mma:tyczenie-foldery';
 
 function nastepnyLicznik(sesja: SesjaTyczenia, zapiski: ZapisekTyczenia[]): number {
   const ids = [
@@ -97,6 +98,13 @@ export default function TyczenieRzednychScreen() {
   const poprzedniaStrefa = useRef<string | null>(null);
   const [sesja, setSesja] = useState<SesjaTyczenia>(pustaSesja);
   const [zapiski, setZapiski] = useState<ZapisekTyczenia[]>([]);
+  const [foldery, setFoldery] = useState<string[]>([]);
+  const [folderZapisu, setFolderZapisu] = useState('');
+  const [nowyFolder, setNowyFolder] = useState('');
+  const [otwartyFolder, setOtwartyFolder] = useState('');
+  const [filtrOtwarty, setFiltrOtwarty] = useState(false);
+  const [filtrOd, setFiltrOd] = useState('');
+  const [filtrDo, setFiltrDo] = useState('');
   const [gotowe, setGotowe] = useState(false);
   const [menedzer, setMenedzer] = useState(false);
   const [nowaNazwa, setNowaNazwa] = useState('');
@@ -114,17 +122,32 @@ export default function TyczenieRzednychScreen() {
 
   useEffect(() => {
     let zyje = true;
-    Promise.all([AsyncStorage.getItem(KLUCZ_SESJI), AsyncStorage.getItem(KLUCZ_ZAPISKI), AsyncStorage.getItem(KLUCZ_NAZW)]).then(([a, b, c]) => {
+    Promise.all([
+      AsyncStorage.getItem(KLUCZ_SESJI),
+      AsyncStorage.getItem(KLUCZ_ZAPISKI),
+      AsyncStorage.getItem(KLUCZ_NAZW),
+      AsyncStorage.getItem(KLUCZ_FOLDERY),
+    ]).then(([a, b, c, d]) => {
       if (!zyje) return;
       const wczytana = sesjaPoUruchomieniu(odczytajSesje(a));
       wczytana.nazwy = polaczNazwy(wczytana.nazwy, odczytajNazwy(c));
       const lista = odczytajZapiski(b);
+      const listaFolderow = odczytajFoldery(d);
       licznik.current = nastepnyLicznik(wczytana, lista);
       setSesja(wczytana);
       zapiskiWczytane.current = true;
       setZapiski(lista);
-      const otwarty = lista.find((z) => z.id === wczytana.arkuszZapisId);
-      if (otwarty) setNazwaZapisu(otwarty.nazwa);
+      setFoldery(listaFolderow);
+      const otwarty = lista.find((z) => z.id === wczytana.arkuszZapisId && zapisekArkusza(z));
+      if (otwarty) {
+        setNazwaZapisu(otwarty.nazwa);
+        setFolderZapisu(otwarty.folder);
+        setOtwartyFolder(otwarty.folder);
+      }
+      if (wczytana.arkuszFiltrAktywny) {
+        setFiltrOd(wczytana.arkuszFiltrOd);
+        setFiltrDo(wczytana.arkuszFiltrDo);
+      }
       setGotowe(true);
     }).catch(() => { if (zyje) setGotowe(true); });
     return () => { zyje = false; };
@@ -141,6 +164,10 @@ export default function TyczenieRzednychScreen() {
   useEffect(() => {
     if (gotowe) void AsyncStorage.setItem(KLUCZ_NAZW, JSON.stringify(nazwyDoZapisu(sesja.nazwy)));
   }, [sesja.nazwy, gotowe]);
+
+  useEffect(() => {
+    if (gotowe && zapiskiWczytane.current) void AsyncStorage.setItem(KLUCZ_FOLDERY, JSON.stringify(foldery));
+  }, [foldery, gotowe]);
 
   useEffect(() => {
     const byla = poprzedniaStrefa.current;
@@ -162,7 +189,9 @@ export default function TyczenieRzednychScreen() {
 
   const ustawPunktPodstawowy = (para: ParaPol) => setSesja((s) => ({ ...s, punkt: para }));
 
-  const punktyDoWydruku = () => (sesja.tryb === 'arkusz' ? sesja.arkuszPunkty : sesja.punkty);
+  const punktyDoWydruku = () => (sesja.tryb === 'arkusz'
+    ? punktyWFiltrze(sesja.arkuszPunkty, sesja.arkuszFiltrAktywny, sesja.arkuszFiltrOd, sesja.arkuszFiltrDo)
+    : sesja.punkty);
 
   const akceptuj = (arkusz: boolean) => {
     setSesja((s) => {
@@ -189,6 +218,8 @@ export default function TyczenieRzednychScreen() {
   };
 
   const edytujGrupe = (punktyGrupy: PunktTyczenia[], arkusz: boolean) => {
+    const kmGrupy = formatujKilometraz(punktyGrupy[0]?.kilometraz ?? '');
+    if (arkusz && sesja.arkuszOdhaczone.includes(kmGrupy)) return;
     const { os, spadki } = rozdzielGrupe(punktyGrupy);
     const szkic = { ...os, kilometraz: kilometrazDoEdycji(os.kilometraz) };
     setBladGrupy('');
@@ -205,7 +236,18 @@ export default function TyczenieRzednychScreen() {
       setOtwartyZapis('');
       setBladGrupy('');
     } else if (pytanie === 'arkusz') {
-      setSesja((s) => ({ ...s, arkuszPunkty: [], szkicArkusz: null, spadkiArkusz: [], arkuszZapisId: '' }));
+      setSesja((s) => ({
+        ...s,
+        arkuszPunkty: [],
+        szkicArkusz: null,
+        spadkiArkusz: [],
+        arkuszZapisId: '',
+        arkuszOdhaczone: [],
+        arkuszFiltrOd: '',
+        arkuszFiltrDo: '',
+        arkuszFiltrAktywny: false,
+      }));
+      setFiltrOtwarty(false);
       setBladGrupy('');
     }
     setPytanie('');
@@ -243,7 +285,13 @@ export default function TyczenieRzednychScreen() {
     setSesja((s) => {
       const zostaw = (p: PunktTyczenia) => formatujKilometraz(p.kilometraz) !== km;
       return arkusz
-        ? { ...s, arkuszPunkty: s.arkuszPunkty.filter(zostaw), szkicArkusz: null, spadkiArkusz: [] }
+        ? {
+          ...s,
+          arkuszPunkty: s.arkuszPunkty.filter(zostaw),
+          arkuszOdhaczone: s.arkuszOdhaczone.filter((k) => k !== km),
+          szkicArkusz: null,
+          spadkiArkusz: [],
+        }
         : { ...s, punkty: s.punkty.filter(zostaw), szkic: null, spadki: [] };
     });
   };
@@ -280,9 +328,11 @@ export default function TyczenieRzednychScreen() {
     setBladGrupy('');
     const sesjaPliku = sesjaDoZapisu(gotowa.sesja);
     setSesja(sesjaPliku);
-    const istniejacy = zapiski.find((z) => z.nazwa.toLowerCase() === nazwa.toLowerCase());
+    const istniejacy = zapiski.find((z) => !zapisekArkusza(z) && z.nazwa.toLowerCase() === nazwa.toLowerCase());
     const id = istniejacy?.id ?? nowyId('z');
-    const wpis: ZapisekTyczenia = { id, nazwa, sesja: sesjaPliku };
+    const wpis: ZapisekTyczenia = {
+      id, nazwa, sesja: sesjaPliku, rodzaj: 'zaawansowany', folder: '', zmieniono: new Date().toISOString(),
+    };
     const lista = istniejacy ? zapiski.map((z) => (z.id === id ? wpis : z)) : [wpis, ...zapiski];
     zapiskiWczytane.current = true;
     setZapiski(lista);
@@ -308,23 +358,61 @@ export default function TyczenieRzednychScreen() {
 
   const wczytajArkusz = (z: ZapisekTyczenia) => {
     const hiTeraz = hiZPol(sesja.rzednaRepera, sesja.odczytRepera);
+    const zrodlo = zapisekArkusza(z) && z.sesja.arkuszPunkty.length > 0 ? z.sesja.arkuszPunkty : z.sesja.punkty;
+    const arkusz = zapisekArkusza(z);
     setSesja((s) => ({
       ...s,
       tryb: 'arkusz',
-      arkuszPunkty: z.sesja.punkty.map((p) => ({ ...p, ...przeliczPoHi(hiTeraz, p) })),
-      arkuszZapisId: z.id,
+      arkuszPunkty: zrodlo.map((p) => ({ ...p, ...przeliczPoHi(hiTeraz, p) })),
+      arkuszZapisId: arkusz ? z.id : '',
       szkicArkusz: null,
       spadkiArkusz: [],
+      arkuszOdhaczone: arkusz ? [...z.sesja.arkuszOdhaczone] : [],
+      arkuszFiltrOd: arkusz ? z.sesja.arkuszFiltrOd : '',
+      arkuszFiltrDo: arkusz ? z.sesja.arkuszFiltrDo : '',
+      arkuszFiltrAktywny: arkusz ? z.sesja.arkuszFiltrAktywny : false,
     }));
     licznik.current = Math.max(licznik.current, nastepnyLicznik(z.sesja, zapiski));
-    setNazwaZapisu(z.nazwa);
+    setNazwaZapisu(arkusz ? z.nazwa : `${z.nazwa} arkusz`);
+    if (arkusz) {
+      setFolderZapisu(z.folder);
+      setOtwartyFolder(z.folder);
+      setFiltrOd(z.sesja.arkuszFiltrOd);
+      setFiltrDo(z.sesja.arkuszFiltrDo);
+      setFiltrOtwarty(z.sesja.arkuszFiltrAktywny);
+    } else {
+      setFiltrOd('');
+      setFiltrDo('');
+      setFiltrOtwarty(false);
+    }
     setKomunikat(`Wczytano: ${z.nazwa}.`);
   };
 
-  const zapiszArkusz = async () => {
-    const z = zapiski.find((x) => x.id === sesja.arkuszZapisId);
-    if (!z) {
-      setKomunikat('Najpierw wczytaj zapisany arkusz.');
+  const sesjaPlikuArkusza = (zrodlo: SesjaTyczenia): SesjaTyczenia => sesjaDoZapisu({
+    ...zrodlo,
+    tryb: 'arkusz',
+    punkty: zrodlo.arkuszPunkty,
+    arkuszPunkty: zrodlo.arkuszPunkty,
+    szkic: null,
+    spadki: [],
+    szkicArkusz: null,
+    spadkiArkusz: [],
+  });
+
+  const zapiszArkusz = async (kopia: boolean) => {
+    const nazwa = nazwaZapisu.trim();
+    if (!nazwa) {
+      setKomunikat('Wpisz nazwę zapisku.');
+      return;
+    }
+    const folder = folderZapisu.trim();
+    if (!folder || !foldery.some((f) => f === folder)) {
+      setKomunikat('Wybierz folder zapisu.');
+      return;
+    }
+    const otwarty = zapiski.find((x) => x.id === sesja.arkuszZapisId && zapisekArkusza(x));
+    if (!kopia && !otwarty) {
+      setKomunikat('Nie ma otwartego zapisu arkusza. Zapisz jako kopię.');
       return;
     }
     const gotowa = sesjaPoAkceptacji(sesja, true);
@@ -333,19 +421,83 @@ export default function TyczenieRzednychScreen() {
       return;
     }
     setBladGrupy('');
-    const sesjaPliku = sesjaDoZapisu(gotowa.sesja);
+    const id = kopia || !otwarty ? nowyId('z') : otwarty.id;
+    const sesjaPliku = sesjaPlikuArkusza({ ...gotowa.sesja, arkuszZapisId: id });
     setSesja(sesjaPliku);
-    const sesjaZapisu: SesjaTyczenia = sesjaDoZapisu({
-      ...z.sesja,
-      punkty: sesjaPliku.arkuszPunkty,
-      rzednaRepera: sesjaPliku.rzednaRepera,
-      odczytRepera: sesjaPliku.odczytRepera,
-    });
-    const lista = zapiski.map((x) => (x.id === z.id ? { ...x, sesja: sesjaZapisu } : x));
+    const wpis: ZapisekTyczenia = {
+      id,
+      nazwa,
+      sesja: sesjaPliku,
+      rodzaj: 'arkusz',
+      folder,
+      zmieniono: new Date().toISOString(),
+    };
+    const lista = zapiski.some((x) => x.id === id)
+      ? zapiski.map((x) => (x.id === id ? wpis : x))
+      : [wpis, ...zapiski];
     zapiskiWczytane.current = true;
     setZapiski(lista);
+    setOtwartyFolder(folder);
     await AsyncStorage.setItem(KLUCZ_ZAPISKI, JSON.stringify(lista));
-    setKomunikat(`Zapisane: ${z.nazwa}.`);
+    setKomunikat(`Zapisane: ${nazwa}.`);
+  };
+
+  const dodajFolder = async () => {
+    const nazwa = nowyFolder.trim();
+    if (!nazwa) {
+      setKomunikat('Wpisz nazwę folderu.');
+      return;
+    }
+    if (foldery.some((f) => f.toLowerCase() === nazwa.toLowerCase())) {
+      setKomunikat('Taki folder już jest.');
+      return;
+    }
+    const lista = [...foldery, nazwa];
+    setFoldery(lista);
+    setFolderZapisu(nazwa);
+    setOtwartyFolder(nazwa);
+    setNowyFolder('');
+    await AsyncStorage.setItem(KLUCZ_FOLDERY, JSON.stringify(lista));
+    setKomunikat(`Folder: ${nazwa}.`);
+  };
+
+  const otworzFiltr = () => {
+    const zakres = zakresKilometrazu(sesja.arkuszPunkty);
+    setFiltrOd(sesja.arkuszFiltrAktywny && sesja.arkuszFiltrOd ? sesja.arkuszFiltrOd : zakres.od);
+    setFiltrDo(sesja.arkuszFiltrAktywny && sesja.arkuszFiltrDo ? sesja.arkuszFiltrDo : zakres.doKm);
+    setFiltrOtwarty(true);
+  };
+
+  const zatwierdzFiltr = () => {
+    const od = filtrOd.trim() ? formatujKilometraz(filtrOd) : '';
+    const doKm = filtrDo.trim() ? formatujKilometraz(filtrDo) : '';
+    setFiltrOd(od);
+    setFiltrDo(doKm);
+    setSesja((s) => ({ ...s, arkuszFiltrOd: od, arkuszFiltrDo: doKm, arkuszFiltrAktywny: true }));
+    setFiltrOtwarty(false);
+  };
+
+  const pokazCalyZakres = () => {
+    const zakres = zakresKilometrazu(sesja.arkuszPunkty);
+    setFiltrOd(zakres.od);
+    setFiltrDo(zakres.doKm);
+    setSesja((s) => ({ ...s, arkuszFiltrOd: '', arkuszFiltrDo: '', arkuszFiltrAktywny: false }));
+    setFiltrOtwarty(false);
+  };
+
+  const przelaczOdhaczenie = (km: string) => {
+    const klucz = formatujKilometraz(km);
+    setSesja((s) => {
+      const jest = s.arkuszOdhaczone.includes(klucz);
+      const szkicKm = s.szkicArkusz ? formatujKilometraz(s.szkicArkusz.kilometraz) : '';
+      const zamyka = !jest && szkicKm === klucz;
+      return {
+        ...s,
+        arkuszOdhaczone: jest ? s.arkuszOdhaczone.filter((k) => k !== klucz) : [...s.arkuszOdhaczone, klucz],
+        szkicArkusz: zamyka ? null : s.szkicArkusz,
+        spadkiArkusz: zamyka ? [] : s.spadkiArkusz,
+      };
+    });
   };
 
   const opcjeTabeli = () => (sesja.tryb === 'arkusz' ? { arkusz: true, wybor: wyborKolumn } : {});
@@ -560,7 +712,25 @@ export default function TyczenieRzednychScreen() {
             onUsun={(km) => usunKilometraz(km, true)}
             onNowy={() => setSesja((s) => ({ ...s, szkicArkusz: nowySzkicOsi(nowyId('p')), spadkiArkusz: [] }))}
             nowySpadekId={() => nowyId('s')}
-            onZapisz={zapiszArkusz}
+            foldery={foldery}
+            folderZapisu={folderZapisu}
+            nowyFolder={nowyFolder}
+            otwartyFolder={otwartyFolder}
+            filtrOtwarty={filtrOtwarty}
+            filtrOd={filtrOd}
+            filtrDo={filtrDo}
+            onFolderZapisu={setFolderZapisu}
+            onNowyFolder={setNowyFolder}
+            onOtwartyFolder={setOtwartyFolder}
+            onDodajFolder={dodajFolder}
+            onFiltr={otworzFiltr}
+            onFiltrOd={setFiltrOd}
+            onFiltrDo={setFiltrDo}
+            onFiltrOk={zatwierdzFiltr}
+            onCalyZakres={pokazCalyZakres}
+            onOdhacz={przelaczOdhaczenie}
+            onZapisz={() => { void zapiszArkusz(false); }}
+            onKopia={() => { void zapiszArkusz(true); }}
             onPdf={drukuj}
             onMail={wyslij}
             onPdfZDysku={wczytajPdf}
@@ -698,9 +868,9 @@ export default function TyczenieRzednychScreen() {
                 accessibilityLabel="Nazwa zapisku"
               />
               <Przycisk tekst="Zapisz" onPress={zapiszPodNazwa} accessibilityLabel="Zapisz zapisek" />
-              {zapiski.length === 0 ? (
+              {zapiski.filter((z) => !zapisekArkusza(z)).length === 0 ? (
                 <Text style={{ color: theme.colors.textSecondary, fontWeight: '700' }}>Brak zapisów.</Text>
-              ) : zapiski.map((z) => (
+              ) : zapiski.filter((z) => !zapisekArkusza(z)).map((z) => (
                 <Przycisk
                   key={z.id}
                   tekst={z.nazwa}
@@ -805,8 +975,10 @@ function PytanieCzyszczenia({ widoczne, onTak, onNie }: { widoczne: boolean; onT
   );
 }
 
+const SZARY_WIERSZA = '#9CA3AF';
+
 function TabelaGeodety({
-  punkty, ukrytyKm, zOdczytem, wybor, onWybor, onEdytuj,
+  punkty, ukrytyKm, zOdczytem, wybor, onWybor, onEdytuj, odhaczone, onOdhacz,
 }: {
   punkty: PunktTyczenia[];
   ukrytyKm: string;
@@ -814,6 +986,8 @@ function TabelaGeodety({
   wybor?: Record<string, boolean>;
   onWybor?: (wybor: Record<string, boolean>) => void;
   onEdytuj: (punkty: PunktTyczenia[]) => void;
+  odhaczone?: string[];
+  onOdhacz?: (km: string) => void;
 }) {
   const theme = useMotyw();
   const [zaznaczenie, setZaznaczenie] = useState('');
@@ -822,11 +996,12 @@ function TabelaGeodety({
   const wiersze = uklad.wiersze.filter((w) => w.kilometraz !== ukrytyKm);
   if (wiersze.length === 0) return null;
   const widoczne = uklad.widoczne;
+  const zPtaszkiem = zOdczytem && !!onOdhacz;
   const przelacz = (klucz: string, teraz: boolean) => {
     if (!onWybor) return;
     onWybor({ ...(wybor ?? {}), [klucz]: !teraz });
   };
-  const komorka = (klucz: string, tekst: string, wyliczone: boolean, szerokosc: number) => {
+  const komorka = (klucz: string, tekst: string, wyliczone: boolean, szerokosc: number, szary = false) => {
     const aktywna = zaznaczenie === klucz;
     const wiersz = zaznaczenie.startsWith(`${klucz.split('|')[0]}|`) && !aktywna;
     return (
@@ -849,7 +1024,7 @@ function TabelaGeodety({
           textAlign: 'center',
           fontSize: 12,
           fontWeight: '800',
-          color: aktywna ? '#1A1A1A' : wyliczone && tekst ? theme.colors.info : theme.colors.text,
+          color: szary ? SZARY_WIERSZA : aktywna ? '#1A1A1A' : wyliczone && tekst ? theme.colors.info : theme.colors.text,
         }}
         >
           {tekst || ' '}
@@ -892,27 +1067,73 @@ function TabelaGeodety({
       <ScrollView horizontal showsHorizontalScrollIndicator keyboardShouldPersistTaps="handled">
         <View>
           <View style={styles.pasTabeli}>
+            {zPtaszkiem ? naglowek('ptaszek-g', '', 36, true) : null}
             {naglowek('km-g', 'Kilometraż', 78, true)}
             {grupy.map((g) => naglowek(`g-${g.nazwa}`, g.nazwa, g.kolumny.reduce((s, k) => s + szer(k.pole), 0), true))}
             <View style={{ width: 40 }} />
           </View>
           <View style={styles.pasTabeli}>
+            {zPtaszkiem ? naglowek('ptaszek-p', '', 36) : null}
             {naglowek('km-p', '', 78)}
             {widoczne.map((k) => naglowek(`${k.klucz}-h`, k.etykieta, szer(k.pole)))}
             <View style={{ width: 40 }} />
           </View>
-          {wiersze.map((wiersz) => (
-            <View key={wiersz.kilometraz} style={styles.pasTabeli}>
-              {komorka(`${wiersz.kilometraz}|km`, wiersz.kilometraz, false, 78)}
-              {widoczne.map((k) => {
-                const kom = wiersz.komorki[k.nazwa];
-                const tekst = wartoscKolumny(wiersz, k.nazwa, k.pole);
-                const wyliczone = k.pole === 'rzedna' ? !!kom?.rzednaWyliczona : k.pole === 'odczyt' ? !!kom?.odczytWyliczony : false;
-                return komorka(`${wiersz.kilometraz}|${k.klucz}`, tekst, wyliczone, szer(k.pole));
-              })}
-              <PrzyciskIkony ikona="edytuj" accessibilityLabel={`Edytuj ${wiersz.kilometraz}`} onPress={() => onEdytuj(wiersz.punkty)} />
-            </View>
-          ))}
+          {wiersze.map((wiersz) => {
+            const zrobiony = !!odhaczone?.includes(wiersz.kilometraz);
+            return (
+              <View key={wiersz.kilometraz} style={styles.pasTabeli}>
+                {zPtaszkiem ? (
+                  <Pressable
+                    onPress={() => onOdhacz?.(wiersz.kilometraz)}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: zrobiony }}
+                    accessibilityLabel={zrobiony ? `Przywróć ${wiersz.kilometraz}` : `Odhacz ${wiersz.kilometraz}`}
+                    style={{
+                      width: 36,
+                      minHeight: 28,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      borderRightWidth: 1,
+                      borderBottomWidth: 1,
+                      borderColor: theme.colors.border,
+                      backgroundColor: theme.colors.background,
+                    }}
+                  >
+                    <View style={{
+                      width: 18,
+                      height: 18,
+                      borderWidth: 2,
+                      borderColor: zrobiony ? SZARY_WIERSZA : theme.colors.text,
+                      borderRadius: 3,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      backgroundColor: zrobiony ? SZARY_WIERSZA : theme.colors.background,
+                    }}
+                    >
+                      {zrobiony ? <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '800', lineHeight: 14 }}>✓</Text> : null}
+                    </View>
+                  </Pressable>
+                ) : null}
+                {komorka(`${wiersz.kilometraz}|km`, wiersz.kilometraz, false, 78, zrobiony)}
+                {widoczne.map((k) => {
+                  const kom = wiersz.komorki[k.nazwa];
+                  const tekst = wartoscKolumny(wiersz, k.nazwa, k.pole);
+                  const wyliczone = k.pole === 'rzedna' ? !!kom?.rzednaWyliczona : k.pole === 'odczyt' ? !!kom?.odczytWyliczony : false;
+                  return komorka(`${wiersz.kilometraz}|${k.klucz}`, tekst, wyliczone, szer(k.pole), zrobiony);
+                })}
+                {zrobiony ? (
+                  <View
+                    accessibilityLabel={`Edycja zablokowana ${wiersz.kilometraz}`}
+                    style={{ width: 40, minHeight: 28, alignItems: 'center', justifyContent: 'center' }}
+                  >
+                    <Text style={{ color: SZARY_WIERSZA, fontSize: 11, fontWeight: '800' }}>—</Text>
+                  </View>
+                ) : (
+                  <PrzyciskIkony ikona="edytuj" accessibilityLabel={`Edytuj ${wiersz.kilometraz}`} onPress={() => onEdytuj(wiersz.punkty)} />
+                )}
+              </View>
+            );
+          })}
         </View>
       </ScrollView>
     </View>
@@ -1084,14 +1305,24 @@ function EdytorGrupy({
 }
 
 function WidokArkusza({
-  sesja, hi, zapiski, nazwaZapisu, komunikat, bladGrupy, widokStrefy,
+  sesja, hi, zapiski, foldery, folderZapisu, nowyFolder, otwartyFolder,
+  filtrOtwarty, filtrOd, filtrDo, nazwaZapisu, komunikat, bladGrupy, widokStrefy,
   onNazwa, onWczytaj, onUsunZapisek, onEdytuj, onZmienSzkic, onSpadki, onDodajNazwe,
-  onGotowe, onZamknij, onUsun, onNowy, nowySpadekId, onZapisz, onPdf, onMail, onPdfZDysku,
+  onGotowe, onZamknij, onUsun, onNowy, nowySpadekId, onZapisz, onKopia, onPdf, onMail, onPdfZDysku,
+  onFolderZapisu, onNowyFolder, onOtwartyFolder, onDodajFolder,
+  onFiltr, onFiltrOd, onFiltrDo, onFiltrOk, onCalyZakres, onOdhacz,
   pytanie, onPytanie, onTak, onNie, wyborKolumn, onWyborKolumn,
 }: {
   sesja: SesjaTyczenia;
   hi: number | null;
   zapiski: ZapisekTyczenia[];
+  foldery: string[];
+  folderZapisu: string;
+  nowyFolder: string;
+  otwartyFolder: string;
+  filtrOtwarty: boolean;
+  filtrOd: string;
+  filtrDo: string;
   nazwaZapisu: string;
   komunikat: string;
   bladGrupy: string;
@@ -1100,6 +1331,17 @@ function WidokArkusza({
   onWczytaj: (z: ZapisekTyczenia) => void;
   onUsunZapisek: (id: string) => void;
   onEdytuj: (punkty: PunktTyczenia[]) => void;
+  onFolderZapisu: (folder: string) => void;
+  onNowyFolder: (nazwa: string) => void;
+  onOtwartyFolder: (folder: string) => void;
+  onDodajFolder: () => void;
+  onFiltr: () => void;
+  onFiltrOd: (tekst: string) => void;
+  onFiltrDo: (tekst: string) => void;
+  onFiltrOk: () => void;
+  onCalyZakres: () => void;
+  onOdhacz: (km: string) => void;
+  onKopia: () => void;
   onZmienSzkic: (punkt: PunktTyczenia) => void;
   onSpadki: (spadki: SpadekSzkic[]) => void;
   onDodajNazwe: () => void;
@@ -1120,19 +1362,68 @@ function WidokArkusza({
   onNie: () => void;
 }) {
   const theme = useMotyw();
+  const zZaawansowanego = zapiski.filter((z) => !zapisekArkusza(z));
+  const zapisyArkusza = zapiski.filter(zapisekArkusza);
+  const otwarty = zapisyArkusza.find((z) => z.id === sesja.arkuszZapisId);
+  const punktyTabeli = punktyWFiltrze(sesja.arkuszPunkty, sesja.arkuszFiltrAktywny, sesja.arkuszFiltrOd, sesja.arkuszFiltrDo);
+  const wierszZapisu = (z: ZapisekTyczenia) => (
+    <View key={z.id} style={{ gap: 4 }}>
+      <View style={styles.rzad}>
+        <Przycisk
+          tekst={z.nazwa}
+          wariant={sesja.arkuszZapisId === z.id ? 'glowny' : 'drugi'}
+          onPress={() => onWczytaj(z)}
+          style={styles.polowa}
+          accessibilityLabel={`Wczytaj ${z.nazwa}`}
+        />
+        <Przycisk tekst="Usuń" wariant="niebezpieczny" onPress={() => onUsunZapisek(z.id)} accessibilityLabel={`Usuń zapisek ${z.nazwa}`} />
+      </View>
+      {tekstCzasuZapisu(z.zmieniono) ? (
+        <Text style={{ color: theme.colors.textSecondary, fontWeight: '700' }} accessibilityLabel={`Ostatnia zmiana ${z.nazwa}`}>
+          {`Ostatnia zmiana: ${tekstCzasuZapisu(z.zmieniono)}`}
+        </Text>
+      ) : null}
+    </View>
+  );
   return (
     <>
-      <Sekcja tytul="Wczytaj zapisany arkusz" info="Zapis z Zaawansowane albo PDF z dysku. Po wyborze tabela jest ta sama, a obok rzędnych dochodzi odczyt łaty.">
+      <Przycisk tekst="Filtruj" wariant="drugi" onPress={onFiltr} accessibilityLabel="Filtruj" />
+      {filtrOtwarty ? (
+        <Sekcja tytul="Kilometraż" info="Domyślnie cały wpisany zakres. Po OK zostają tylko wiersze z tego zakresu.">
+          <Pole
+            etykieta="Od"
+            value={filtrOd}
+            onChangeText={onFiltrOd}
+            onFocus={zamknijKlawiature}
+            accessibilityLabel="Kilometraż od"
+          />
+          <Pole
+            etykieta="Do"
+            value={filtrDo}
+            onChangeText={onFiltrDo}
+            onFocus={zamknijKlawiature}
+            accessibilityLabel="Kilometraż do"
+          />
+          <Przycisk tekst="OK" onPress={onFiltrOk} accessibilityLabel="Zastosuj filtr" />
+          <Przycisk tekst="Cały zakres" wariant="drugi" onPress={onCalyZakres} accessibilityLabel="Pokaż cały zakres" />
+        </Sekcja>
+      ) : null}
+      {sesja.arkuszFiltrAktywny ? (
+        <Text style={{ color: theme.colors.text, fontWeight: '800' }} accessibilityLabel="Aktywny filtr">
+          {`Filtr: ${sesja.arkuszFiltrOd || '…'} – ${sesja.arkuszFiltrDo || '…'}`}
+        </Text>
+      ) : null}
+      <Sekcja tytul="Wczytaj zapisany arkusz" info="Plik z Zaawansowane otwiera tabelę. Zapis arkusza jest osobny i nie nadpisuje tamtego pliku.">
         <Przycisk tekst="Wczytaj PDF" wariant="drugi" onPress={onPdfZDysku} accessibilityLabel="Wczytaj PDF z dysku" />
-        {zapiski.length === 0 ? (
+        {zZaawansowanego.length === 0 ? (
           <Text style={{ color: theme.colors.textSecondary, fontWeight: '700' }}>
-            Brak zapisów. Najpierw zapisz arkusz w zakładce Zaawansowany.
+            Brak zapisów z Zaawansowane.
           </Text>
-        ) : zapiski.map((z) => (
+        ) : zZaawansowanego.map((z) => (
           <View key={z.id} style={styles.rzad}>
             <Przycisk
               tekst={z.nazwa}
-              wariant={sesja.arkuszZapisId === z.id ? 'glowny' : 'drugi'}
+              wariant="drugi"
               onPress={() => onWczytaj(z)}
               style={styles.polowa}
               accessibilityLabel={`Wczytaj ${z.nazwa}`}
@@ -1140,19 +1431,55 @@ function WidokArkusza({
             <Przycisk tekst="Usuń" wariant="niebezpieczny" onPress={() => onUsunZapisek(z.id)} accessibilityLabel={`Usuń zapisek ${z.nazwa}`} />
           </View>
         ))}
-        {sesja.arkuszZapisId ? (
+      </Sekcja>
+      <Sekcja tytul="Foldery arkusza" info="Zapisy arkusza leżą w folderach z własnymi nazwami.">
+        <Pole
+          etykieta="Nazwa folderu"
+          value={nowyFolder}
+          onChangeText={onNowyFolder}
+          onFocus={zamknijKlawiature}
+          accessibilityLabel="Nazwa folderu"
+        />
+        <Przycisk tekst="Dodaj folder" wariant="drugi" onPress={onDodajFolder} accessibilityLabel="Dodaj folder" />
+        {foldery.length === 0 ? (
+          <Text style={{ color: theme.colors.textSecondary, fontWeight: '700' }}>Brak folderów.</Text>
+        ) : foldery.map((folder) => {
+          const wFolderze = zapisyArkusza.filter((z) => z.folder === folder);
+          const otwartyTen = otwartyFolder === folder;
+          return (
+            <View key={folder} style={{ gap: 6 }}>
+              <Przycisk
+                tekst={folder}
+                wariant={otwartyTen ? 'glowny' : 'drugi'}
+                onPress={() => {
+                  onOtwartyFolder(otwartyTen ? '' : folder);
+                  onFolderZapisu(folder);
+                }}
+                accessibilityLabel={`Folder ${folder}`}
+              />
+              {otwartyTen ? (
+                wFolderze.length === 0 ? (
+                  <Text style={{ color: theme.colors.textSecondary, fontWeight: '700' }}>Pusty folder.</Text>
+                ) : wFolderze.map(wierszZapisu)
+              ) : null}
+            </View>
+          );
+        })}
+        {otwarty ? (
           <Text style={{ color: theme.colors.text, fontWeight: '800' }}>
-            {`Otwarty: ${zapiski.find((z) => z.id === sesja.arkuszZapisId)?.nazwa || nazwaZapisu}`}
+            {`Otwarty: ${otwarty.nazwa}${tekstCzasuZapisu(otwarty.zmieniono) ? ` · ${tekstCzasuZapisu(otwarty.zmieniono)}` : ''}`}
           </Text>
         ) : null}
       </Sekcja>
       <TabelaGeodety
-        punkty={sesja.arkuszPunkty}
+        punkty={punktyTabeli}
         ukrytyKm={sesja.szkicArkusz ? formatujKilometraz(sesja.szkicArkusz.kilometraz) : ''}
         zOdczytem
         wybor={wyborKolumn}
         onWybor={onWyborKolumn}
         onEdytuj={onEdytuj}
+        odhaczone={sesja.arkuszOdhaczone}
+        onOdhacz={onOdhacz}
       />
       {sesja.szkicArkusz ? (
         <EdytorGrupy
@@ -1176,7 +1503,7 @@ function WidokArkusza({
       ) : (
         <Przycisk tekst="Dodaj punkt" ikona="plus" wariant="drugi" onPress={onNowy} accessibilityLabel="Dodaj punkt arkusza" />
       )}
-      <Sekcja tytul="Zapis arkusza" info="Zmiany wracają do tego samego pliku. Zostają po cofnięciu.">
+      <Sekcja tytul="Zapis arkusza" info="Osobny zapis jak w grze. Nie nadpisuje pliku z Zaawansowane. Można nadpisać ten plik albo zapisać kolejną kopię.">
         <Pole
           etykieta="Nazwa zapisku"
           value={nazwaZapisu}
@@ -1184,7 +1511,29 @@ function WidokArkusza({
           onFocus={zamknijKlawiature}
           accessibilityLabel="Nazwa zapisku arkusza"
         />
-        <Przycisk tekst="Zapisz zmiany" onPress={onZapisz} accessibilityLabel="Zapisz zmiany arkusza" />
+        {foldery.length > 0 ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+            {foldery.map((folder) => (
+              <Przycisk
+                key={folder}
+                maly
+                tekst={folder}
+                wariant={folderZapisu === folder ? 'glowny' : 'drugi'}
+                onPress={() => onFolderZapisu(folder)}
+                accessibilityLabel={`Zapisz do folderu ${folder}`}
+              />
+            ))}
+          </ScrollView>
+        ) : (
+          <Text style={{ color: theme.colors.textSecondary, fontWeight: '700' }}>Najpierw dodaj folder.</Text>
+        )}
+        {otwarty && tekstCzasuZapisu(otwarty.zmieniono) ? (
+          <Text style={{ color: theme.colors.text, fontWeight: '800' }} accessibilityLabel="Data zapisu arkusza">
+            {`Ostatnia zmiana: ${tekstCzasuZapisu(otwarty.zmieniono)}`}
+          </Text>
+        ) : null}
+        <Przycisk tekst="Nadpisz" onPress={onZapisz} accessibilityLabel="Nadpisz zapis arkusza" />
+        <Przycisk tekst="Zapisz jako kopię" wariant="drugi" onPress={onKopia} accessibilityLabel="Zapisz arkusz jako kopię" />
         <Przycisk tekst="PDF" wariant="drugi" onPress={onPdf} accessibilityLabel="Przygotuj PDF arkusza" />
         <Przycisk tekst="Wyślij mailem" wariant="drugi" ikona="udostepnij" onPress={onMail} accessibilityLabel="Wyślij arkusz mailem" />
         <PytanieCzyszczenia widoczne={pytanie} onTak={onTak} onNie={onNie} />

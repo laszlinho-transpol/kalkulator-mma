@@ -1025,3 +1025,13 @@ Gdy punkt ma światło, przy rzędnej jest nawias: 135,580 (+12 cm). Odczyt na �
 
 Reszta zostaje: pusty start, nazwane zapisy, własne nazwy, kilometraż raz jako 0+000, brak odczytu w zaawansowanym. Przykład łaty: 102,580 m i odczyt 1869 mm, a punkt 102,595 m daje 1854 mm.
 
+## ETAP 36 — Arkusz: filtr, ptaszki i osobny zapis (1.8.89)
+
+Tylko Arkusz tyczenia. Przycisk Filtruj ma pola kilometraż od i do. Na start jest cały wpisany zakres, na przykład 0+000 do 0+020. Po OK zostają tylko wiersze z tego zakresu, na przykład od 0+010 do 0+010 zostaje jeden wiersz.
+
+Przed kilometrażem jest ptaszek. Odhaczony wiersz ma całą czcionkę szarą i nie da się go edytować. Odznaczenie przywraca zwykły wygląd i edycję.
+
+Zapis arkusza jest osobnym plikiem. Nie nadpisuje pliku z Zaawansowane, na przykład Trląg zostaje, a arkusz zapisuje się jako Trląg arkusz. Wczytanie wraca z ptaszkami i filtrem. Przy zapisie widać datę i godzinę, na przykład 23.12.2026 10:15. Plik można nadpisać albo zapisać jako kolejną kopię. Foldery mają własne nazwy, żeby lista nie była jednym workiem.
+
+Reszta 1.8.88 bez zmian: zapis wraca ze spadkiem, odległością i światłem, komórka 135,580 (+12 cm), odczyt od rzędnej ze światłem, ukrywanie kolumn tylko w arkuszu, pusty start zaawansowanego.
+
