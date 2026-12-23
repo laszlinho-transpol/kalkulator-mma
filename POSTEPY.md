@@ -1043,3 +1043,9 @@ Przy powrocie w górę nagłówek puszcza dopiero na samej górze tabeli. Poziom
 
 Reszta 1.8.89 bez zmian: filtr od–do, ptaszki, osobny zapis w folderze, komórka 135,580 (+12 cm), odczyt ze światłem, ukrywanie kolumn tylko w arkuszu, pusty start zaawansowanego.
 
+## ETAP 38 — Filtr arkusza: kilometraż 0+000 (1.8.91)
+
+W filtrze Arkusza tyczenia pola Od i Do mają ten sam format co reszta aplikacji. Kilometraż uzupełnia się od liczby cyfr: 10 daje 0+010, a 106680 daje 106+680. Ta sama zasada jest stała dla każdego pola kilometrażu w aplikacji.
+
+Nagłówek kolumn przy przewijaniu zostaje jak w 1.8.90. Reszta 1.8.89 bez zmian.
+

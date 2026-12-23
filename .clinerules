@@ -73,6 +73,7 @@ Ilość aut       = ceil(Masa_Mg / Tonaz_auta)   [domyślnie 25.5t, edytowalne]
 
 ## PIKIETAŻ (KILOMETRAŻ CIĄGŁY)
 
+- **Każde pole kilometrażu w aplikacji używa formatu 0+000 i uzupełnia go automatycznie od liczby cyfr.** Na przykład wpis 10 daje 0+010, a 106680 daje 106+680.
 - Format wyświetlania: km+mmm (np. 105+500)
 - Kierunek "rosnący": każda kolejna figura dodaje swoją długość do pikietażu
 - Kierunek "malejący": każda figura odejmuje swoją długość od pikietażu

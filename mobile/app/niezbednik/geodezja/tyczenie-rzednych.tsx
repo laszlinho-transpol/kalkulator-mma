@@ -20,7 +20,7 @@ import { udostepnijHtmlJakoPdf } from '../../../src/eksport/udostepnijPdf';
 import { wybierzPdfTyczenia } from '../../../src/utils/tyczeniePdf';
 import { TYPOGRAFIA } from '../../../src/constants/styl';
 import {
-  domknijRzedna, dopiszZeroOdczytu, formatujKilometraz, hiZPol, htmlTyczenia, kilometrazDoEdycji,
+  domknijRzedna, dopiszZeroOdczytu, formatujKilometraz, hiZPol, htmlTyczenia, kilometrazDoEdycji, kilometrazZCyfr,
   nazwyDoZapisu, nowySzkicOsi, odczytajFoldery, odczytajNazwy, odczytajSesje, odczytajZapiski, poWpisieOdczytu, poWpisieRzednej, poWpisieSwiatla, polaczNazwy,
   przeliczPoHi, pustaPara, pustaSesja, pustySpadek, punktyWFiltrze, rozdzielGrupe, sesjaDoZapisu, sesjaMaDane, sesjaPoUruchomieniu, tekstCzasuZapisu, tekstRzednej, tekstRzednejWKomorce,
   przesuniecieNaglowka, tekstRzednejZMm, tekstTyczenia, ukladTabeli, uzupelnijOdbicie, wartoscKolumny, widokRoznicy, wzorWarstwy, zakresKilometrazu, zapisekArkusza, zatwierdzGrupe,
@@ -731,8 +731,8 @@ export default function TyczenieRzednychScreen() {
             onOtwartyFolder={setOtwartyFolder}
             onDodajFolder={dodajFolder}
             onFiltr={otworzFiltr}
-            onFiltrOd={setFiltrOd}
-            onFiltrDo={setFiltrDo}
+            onFiltrOd={(tekst) => setFiltrOd(kilometrazZCyfr(tekst))}
+            onFiltrDo={(tekst) => setFiltrDo(kilometrazZCyfr(tekst))}
             onFiltrOk={zatwierdzFiltr}
             onCalyZakres={pokazCalyZakres}
             onOdhacz={przelaczOdhaczenie}

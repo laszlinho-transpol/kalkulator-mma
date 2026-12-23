@@ -418,6 +418,16 @@ export function metryKilometrazu(tekst: string): number | null {
   return Math.round(n);
 }
 
+/**
+ * Pole kilometrażu od razu w postaci 0+000.
+ * Liczy się liczba cyfr: 10 → 0+010, 106680 → 106+680.
+ */
+export function kilometrazZCyfr(tekst: string): string {
+  const cyfry = tekst.replace(/\D/g, '');
+  if (!cyfry) return '';
+  return formatujKilometraz(cyfry);
+}
+
 /** Do edycji klawiaturą: 0+010 wraca do 10. */
 export function kilometrazDoEdycji(tekst: string): string {
   if (!tekst.includes('+')) return tekst;

@@ -2,7 +2,7 @@
 // WERSJA APLIKACJI + lista zmian (changelog)
 // ============================================================
 
-export const WERSJA_APLIKACJI = '1.8.90';
+export const WERSJA_APLIKACJI = '1.8.91';
 
 /** SHA wdrożenia Pages (`EXPO_PUBLIC_MMA_BUILD`) – widać, czy przeglądarka nie trzyma starego JS. */
 export const MMA_WEB_BUILD =
@@ -16,6 +16,14 @@ export interface WpisChangelog {
 }
 
 export const CHANGELOG: WpisChangelog[] = [
+  {
+    wersja: '1.8.91',
+    data: '2026-12-23',
+    tytul: 'Arkusz tyczenia: filtr kilometrażu w postaci 0+000',
+    zmiany: [
+      'Pola Od i Do w filtrze arkusza pokazują kilometraż 0+000. Wpis 10 daje 0+010, a 106680 daje 106+680',
+    ],
+  },
   {
     wersja: '1.8.90',
     data: '2026-12-23',

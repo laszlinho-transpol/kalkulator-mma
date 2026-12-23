@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  dopiszZeroOdczytu, formatujKilometraz, hiZPol, htmlTyczenia, nazwyDoZapisu, odczytajSesje, odczytajZapiski, ostatniKilometraz, polaczNazwy,
+  dopiszZeroOdczytu, formatujKilometraz, hiZPol, htmlTyczenia, kilometrazZCyfr, nazwyDoZapisu, odczytajSesje, odczytajZapiski, ostatniKilometraz, polaczNazwy,
   grupyKilometrazu, kolejnoscKolumn, odczytajFoldery, poWpisieOdczytu, poWpisieRzednej, poWpisieSwiatla, przeliczPoHi, punktZeSpadku, pustaPara, pustaSesja, punktyWFiltrze, sesjaDoZapisu, sesjaMaDane,
   pustyPunkt, pustySpadek, punktyZTekstuTabeli, rozdzielGrupe, rzednaOdsadzkiMm, rzednaZeSwiatlem, tabelaGeodety,
   sesjaPoUruchomieniu, tekstCzasuZapisu, tekstOdczytuMm, tekstRzednej, tekstRzednejWKomorce, ukladTabeli, uzupelnijOdbicie, widokRoznicy, wierszeDoWydruku, wysokoscInstrumentuM, wzorWarstwy,
@@ -417,5 +417,13 @@ describe('tyczenie po rzędnych', () => {
     assert.equal(przesuniecieNaglowka(520, 400, 800, 56), 120);
     assert.equal(przesuniecieNaglowka(2000, 400, 800, 56), 744);
     assert.equal(przesuniecieNaglowka(400, 400, 800, 56), 0);
+  });
+
+  it('pole kilometrażu uzupełnia 0+000 od liczby cyfr', () => {
+    assert.equal(kilometrazZCyfr(''), '');
+    assert.equal(kilometrazZCyfr('10'), '0+010');
+    assert.equal(kilometrazZCyfr('106680'), '106+680');
+    assert.equal(kilometrazZCyfr('0+010'), '0+010');
+    assert.equal(formatujKilometraz('106680'), '106+680');
   });
 });
