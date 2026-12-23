@@ -110,6 +110,21 @@ export async function zaladujPdfjs(): Promise<PdfjsLib> {
   }
 }
 
+/** Tekst ze wszystkich stron PDF. Służy do wczytania tabeli tyczenia. */
+export async function tekstPdf(data: Uint8Array): Promise<string> {
+  const pdfjs = await zaladujPdfjs();
+  const doc = await pdfjs.getDocument({ data: data.slice(), verbosity: 0 }).promise;
+  const strony: string[] = [];
+  for (let i = 1; i <= doc.numPages; i += 1) {
+    const page = await doc.getPage(i) as PdfjsPage & {
+      getTextContent: () => Promise<{ items: Array<{ str?: string }> }>;
+    };
+    const tresc = await page.getTextContent();
+    strony.push(tresc.items.map((it) => it.str ?? '').join(' '));
+  }
+  return strony.join('\n');
+}
+
 export async function wymiaryStronyPdf(
   data: Uint8Array,
   strona = 1,

@@ -73,6 +73,7 @@ Ilość aut       = ceil(Masa_Mg / Tonaz_auta)   [domyślnie 25.5t, edytowalne]
 
 ## PIKIETAŻ (KILOMETRAŻ CIĄGŁY)
 
+- **Każde pole kilometrażu w aplikacji używa formatu 0+000 i uzupełnia go automatycznie od liczby cyfr.** Na przykład wpis 10 daje 0+010, a 106680 daje 106+680.
 - Format wyświetlania: km+mmm (np. 105+500)
 - Kierunek "rosnący": każda kolejna figura dodaje swoją długość do pikietażu
 - Kierunek "malejący": każda figura odejmuje swoją długość od pikietażu
@@ -87,7 +88,9 @@ Ilość aut       = ceil(Masa_Mg / Tonaz_auta)   [domyślnie 25.5t, edytowalne]
 5. Płynne scrollowanie we wszystkich listach
 6. Dane są zachowywane lokalnie (Zustand + AsyncStorage) – offline-first
 7. **Klawiatura liczbowa:** po wejściu w pole wcześniej wpisane dane zostają w okienku. Cyfry, przecinek, cofnięcie i zmiana znaku poprawiają tę wartość. Dopiero klawisz **C** czyści zawartość i pozwala wpisać liczbę od nowa. Dotyczy własnej klawiatury numerycznej w aplikacji (`KlawiaturaLiczb`, `klawiszLiczby`).
-8. **Spójny styl – `mobile/STYL.md` (obowiązkowy przy każdym nowym ekranie/opcji).** Ekrany składamy wyłącznie
+8. **Klawiatura pod polem:** własna klawiatura pojawia się bezpośrednio pod oknem, które jest właśnie edytowane, i znika po zatwierdzeniu (OK). Nie zostaje na dole sekcji ani nie zasłania kolejnych pól.
+9. **Liczba wyliczona:** liczba, którą program sam wpisał w pole, ma inny kolor czcionki (kolor informacji). Gdy użytkownik ją zmieni, kolor wraca do zwykłego tekstu. Dotyczy całej aplikacji.
+10. **Spójny styl – `mobile/STYL.md` (obowiązkowy przy każdym nowym ekranie/opcji).** Ekrany składamy wyłącznie
    z klocków `mobile/src/components/ui` i tokenów `mobile/src/constants/styl.ts`:
    - dane zawsze edytowalne; przyciski interaktywne z płynnym przejściem na nową stronę,
    - pola parami w dwóch kolumnach, etykieta/jednostka nie przeskakuje do nowej linii,

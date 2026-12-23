@@ -591,6 +591,7 @@ function PanelPunktu({ szkic, punktId, blokada, onBlokada, onZmien, onEdytuj, on
   const p = szkic.punkty.find((q) => q.id === punktId);
   const [dlugosci, setDlugosci] = useState<Record<string, string>>({});
   const [celSpadek, setCelSpadek] = useState('');
+  const [celWyliczony, setCelWyliczony] = useState(false);
   useEffect(() => {
     setDlugosci({});
     setCelSpadek(p?.cel ? fm(p.cel.spadek, 2) : '');
@@ -646,6 +647,7 @@ function PanelPunktu({ szkic, punktId, blokada, onBlokada, onZmien, onEdytuj, on
               onPress={() => {
                 const c = p.cel ?? liniaPosr.cel ?? { spadek: 2, od: 'a' as const };
                 setCelSpadek(fm(c.spadek, 2));
+                setCelWyliczony(true);
                 ustawCelWlasny(c);
               }}
             />
@@ -653,7 +655,9 @@ function PanelPunktu({ szkic, punktId, blokada, onBlokada, onZmien, onEdytuj, on
               <View style={{ width: 110 }}>
                 <PoleLiczby
                   value={celSpadek}
+                  wyliczone={celWyliczony}
                   onChangeText={(v) => {
+                    setCelWyliczony(false);
                     setCelSpadek(v);
                     const n = liczbaZTekstu(v);
                     if (n != null && p.cel) ustawCelWlasny({ ...p.cel, spadek: n });
@@ -828,6 +832,7 @@ function OknoPunktu({ szkic, punkt, nowy, onAnuluj, onZapisz }: {
   const [komentarz, setKomentarz] = useState(punkt.komentarz ?? '');
   const linia = punkt.naLinii ? szkic.linie.find((l) => l.id === punkt.naLinii!.liniaId) : undefined;
   const [odleglosc, setOdleglosc] = useState(linia ? fm(odlegloscPosredniegoOd(szkic, punkt.id, linia.a) ?? 0, 2) : '');
+  const [odlegloscWyliczona, setOdlegloscWyliczona] = useState(linia != null);
   const warstwy = warstwySzkicu(szkic);
   const hi = horyzontInstrumentu(szkic);
   const o = liczbaZTekstu(odczyt);
@@ -874,7 +879,8 @@ function OknoPunktu({ szkic, punkt, nowy, onAnuluj, onZapisz }: {
         <PoleLiczby
           etykieta={`Odległość od punktu ${nazwaPunktu(szkic, linia.a)}`}
           value={odleglosc}
-          onChangeText={setOdleglosc}
+          wyliczone={odlegloscWyliczona}
+          onChangeText={(t) => { setOdlegloscWyliczona(false); setOdleglosc(t); }}
           jednostka="m"
           accessibilityLabel="Odległość punktu pośredniego [m]"
         />
