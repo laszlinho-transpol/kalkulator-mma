@@ -5,7 +5,7 @@ import {
   grupyKilometrazu, kolejnoscKolumn, odczytajFoldery, poWpisieOdczytu, poWpisieRzednej, poWpisieSwiatla, przeliczPoHi, punktZeSpadku, pustaPara, pustaSesja, punktyWFiltrze, sesjaDoZapisu, sesjaMaDane,
   pustyPunkt, pustySpadek, punktyZTekstuTabeli, rozdzielGrupe, rzednaOdsadzkiMm, rzednaZeSwiatlem, tabelaGeodety,
   sesjaPoUruchomieniu, tekstCzasuZapisu, tekstOdczytuMm, tekstRzednej, tekstRzednejWKomorce, ukladTabeli, uzupelnijOdbicie, widokRoznicy, wierszeDoWydruku, wysokoscInstrumentuM, wzorWarstwy,
-  przesuniecieNaglowka, zakresKilometrazu, zapisekArkusza, zatwierdzGrupe, type PunktTyczenia,
+  przesuniecieKolumnyKilometrazu, przesuniecieNaglowka, zakresKilometrazu, zapisekArkusza, zatwierdzGrupe, type PunktTyczenia,
 } from './tyczenieRzednych';
 
 const HI = 96510;
@@ -417,6 +417,12 @@ describe('tyczenie po rzędnych', () => {
     assert.equal(przesuniecieNaglowka(520, 400, 800, 56), 120);
     assert.equal(przesuniecieNaglowka(2000, 400, 800, 56), 744);
     assert.equal(przesuniecieNaglowka(400, 400, 800, 56), 0);
+  });
+
+  it('kolumna Kilometraż zostaje na miejscu przy przewijaniu w bok', () => {
+    assert.equal(przesuniecieKolumnyKilometrazu(0), 0);
+    assert.equal(przesuniecieKolumnyKilometrazu(140), 0);
+    assert.equal(przesuniecieKolumnyKilometrazu(480), 0);
   });
 
   it('pole kilometrażu uzupełnia 0+000 od liczby cyfr', () => {

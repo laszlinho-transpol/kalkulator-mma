@@ -1361,6 +1361,14 @@ export function przesuniecieNaglowka(
   return Math.min(raw, max);
 }
 
+/**
+ * Kolumna Kilometraż w arkuszu stoi poza poziomym przewijaniem.
+ * Przesunięcie 0: kolumna zostaje na miejscu, a ruszają się tylko pozostałe kolumny.
+ */
+export function przesuniecieKolumnyKilometrazu(_scrollX: number): number {
+  return 0;
+}
+
 export function odczytajFoldery(json: string | null): string[] {
   if (!json) return [];
   try {

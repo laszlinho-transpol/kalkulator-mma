@@ -1040,6 +1040,7 @@ function TabelaGeodety({
     if (!onWybor) return;
     onWybor({ ...(wybor ?? {}), [klucz]: !teraz });
   };
+  const wysokoscWiersza = przyklejNaglowek ? 36 : 28;
   const komorka = (klucz: string, tekst: string, wyliczone: boolean, szerokosc: number, szary = false) => {
     const aktywna = zaznaczenie === klucz;
     const wiersz = zaznaczenie.startsWith(`${klucz.split('|')[0]}|`) && !aktywna;
@@ -1050,7 +1051,7 @@ function TabelaGeodety({
         accessibilityLabel={`${tekst || 'pusta'} ${klucz}`}
         style={{
           width: szerokosc,
-          minHeight: 28,
+          minHeight: wysokoscWiersza,
           justifyContent: 'center',
           paddingHorizontal: 3,
           borderRightWidth: 1,
@@ -1059,7 +1060,9 @@ function TabelaGeodety({
           backgroundColor: aktywna ? theme.colors.info : wiersz ? `${theme.colors.info}22` : theme.colors.background,
         }}
       >
-        <Text style={{
+        <Text
+          numberOfLines={1}
+          style={{
           textAlign: 'center',
           fontSize: 12,
           fontWeight: '800',
@@ -1073,10 +1076,42 @@ function TabelaGeodety({
   };
   const naglowek = (klucz: string, tekst: string, szerokosc: number, duzy = false) => (
     <View key={klucz} style={{ width: szerokosc, minHeight: duzy ? 24 : 32, justifyContent: 'center', paddingHorizontal: 2, borderRightWidth: 1, borderBottomWidth: 1, borderColor: theme.colors.border, backgroundColor: duzy ? theme.colors.card : `${theme.colors.primary}33` }}>
-      <Text style={{ textAlign: 'center', fontSize: duzy ? 11 : 10, fontWeight: '800', color: theme.colors.text }}>{tekst}</Text>
+      <Text numberOfLines={1} style={{ textAlign: 'center', fontSize: duzy ? 11 : 10, fontWeight: '800', color: theme.colors.text }}>{tekst}</Text>
     </View>
   );
   const szer = (pole: string) => (pole === 'odczyt' ? 56 : pole === 'spadek' || pole === 'odleglosc' ? 72 : 148);
+  const ptaszek = (kilometraz: string, zrobiony: boolean) => (
+    <Pressable
+      onPress={() => onOdhacz?.(kilometraz)}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: zrobiony }}
+      accessibilityLabel={zrobiony ? `Przywróć ${kilometraz}` : `Odhacz ${kilometraz}`}
+      style={{
+        width: 36,
+        minHeight: wysokoscWiersza,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRightWidth: 1,
+        borderBottomWidth: 1,
+        borderColor: theme.colors.border,
+        backgroundColor: theme.colors.background,
+      }}
+    >
+      <View style={{
+        width: 18,
+        height: 18,
+        borderWidth: 2,
+        borderColor: zrobiony ? SZARY_WIERSZA : theme.colors.text,
+        borderRadius: 3,
+        alignItems: 'center',
+        justifyContent: 'center',
+        backgroundColor: zrobiony ? SZARY_WIERSZA : theme.colors.background,
+      }}
+      >
+        {zrobiony ? <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '800', lineHeight: 14 }}>✓</Text> : null}
+      </View>
+    </Pressable>
+  );
   const grupy: { nazwa: string; kolumny: typeof widoczne }[] = [];
   for (const kol of widoczne) {
     const ostatnia = grupy[grupy.length - 1];
@@ -1103,88 +1138,114 @@ function TabelaGeodety({
           })}
         </ScrollView>
       ) : null}
+      {przyklejNaglowek ? (
+        <View ref={tabelaRef} onLayout={zmierzTabele} collapsable={false} style={{ flexDirection: 'row' }}>
+          <View accessibilityLabel="Kolumna Kilometraż" style={{ backgroundColor: theme.colors.background, zIndex: 2 }}>
+            <View
+              accessibilityLabel="Nagłówek kolumn"
+              onLayout={(e) => setWysokoscNaglowka(e.nativeEvent.layout.height)}
+              style={{
+                transform: [{ translateY: przesuniecie }],
+                zIndex: 4,
+                backgroundColor: theme.colors.background,
+              }}
+            >
+              <View style={styles.pasTabeli}>
+                {zPtaszkiem ? naglowek('ptaszek-g', '', 36, true) : null}
+                {naglowek('km-g', 'Kilometraż', 78, true)}
+              </View>
+              <View style={styles.pasTabeli}>
+                {zPtaszkiem ? naglowek('ptaszek-p', '', 36) : null}
+                {naglowek('km-p', '', 78)}
+              </View>
+            </View>
+            {wiersze.map((wiersz) => {
+              const zrobiony = !!odhaczone?.includes(wiersz.kilometraz);
+              return (
+                <View key={wiersz.kilometraz} style={[styles.pasTabeli, { minHeight: wysokoscWiersza }]}>
+                  {zPtaszkiem ? ptaszek(wiersz.kilometraz, zrobiony) : null}
+                  {komorka(`${wiersz.kilometraz}|km`, wiersz.kilometraz, false, 78, zrobiony)}
+                </View>
+              );
+            })}
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator keyboardShouldPersistTaps="handled" style={{ flex: 1 }}>
+            <View>
+              <View
+                style={{
+                  transform: [{ translateY: przesuniecie }],
+                  zIndex: 4,
+                  backgroundColor: theme.colors.background,
+                }}
+              >
+                <View style={styles.pasTabeli}>
+                  {grupy.map((g) => naglowek(`g-${g.nazwa}`, g.nazwa, g.kolumny.reduce((s, k) => s + szer(k.pole), 0), true))}
+                  <View style={{ width: 40 }} />
+                </View>
+                <View style={styles.pasTabeli}>
+                  {widoczne.map((k) => naglowek(`${k.klucz}-h`, k.etykieta, szer(k.pole)))}
+                  <View style={{ width: 40 }} />
+                </View>
+              </View>
+              {wiersze.map((wiersz) => {
+                const zrobiony = !!odhaczone?.includes(wiersz.kilometraz);
+                return (
+                  <View key={wiersz.kilometraz} style={[styles.pasTabeli, { minHeight: wysokoscWiersza }]}>
+                    {widoczne.map((k) => {
+                      const kom = wiersz.komorki[k.nazwa];
+                      const tekst = wartoscKolumny(wiersz, k.nazwa, k.pole);
+                      const wyliczone = k.pole === 'rzedna' ? !!kom?.rzednaWyliczona : k.pole === 'odczyt' ? !!kom?.odczytWyliczony : false;
+                      return komorka(`${wiersz.kilometraz}|${k.klucz}`, tekst, wyliczone, szer(k.pole), zrobiony);
+                    })}
+                    {zrobiony ? (
+                      <View
+                        accessibilityLabel={`Edycja zablokowana ${wiersz.kilometraz}`}
+                        style={{ width: 40, minHeight: wysokoscWiersza, alignItems: 'center', justifyContent: 'center' }}
+                      >
+                        <Text style={{ color: SZARY_WIERSZA, fontSize: 11, fontWeight: '800' }}>—</Text>
+                      </View>
+                    ) : (
+                      <PrzyciskIkony ikona="edytuj" accessibilityLabel={`Edytuj ${wiersz.kilometraz}`} onPress={() => onEdytuj(wiersz.punkty)} />
+                    )}
+                  </View>
+                );
+              })}
+            </View>
+          </ScrollView>
+        </View>
+      ) : (
       <ScrollView horizontal showsHorizontalScrollIndicator keyboardShouldPersistTaps="handled">
         <View ref={tabelaRef} onLayout={zmierzTabele} collapsable={false}>
           <View
             accessibilityLabel="Nagłówek kolumn"
             onLayout={(e) => setWysokoscNaglowka(e.nativeEvent.layout.height)}
-            style={przyklejNaglowek ? {
-              transform: [{ translateY: przesuniecie }],
-              zIndex: 4,
-              backgroundColor: theme.colors.background,
-            } : undefined}
           >
           <View style={styles.pasTabeli}>
-            {zPtaszkiem ? naglowek('ptaszek-g', '', 36, true) : null}
             {naglowek('km-g', 'Kilometraż', 78, true)}
             {grupy.map((g) => naglowek(`g-${g.nazwa}`, g.nazwa, g.kolumny.reduce((s, k) => s + szer(k.pole), 0), true))}
             <View style={{ width: 40 }} />
           </View>
           <View style={styles.pasTabeli}>
-            {zPtaszkiem ? naglowek('ptaszek-p', '', 36) : null}
             {naglowek('km-p', '', 78)}
             {widoczne.map((k) => naglowek(`${k.klucz}-h`, k.etykieta, szer(k.pole)))}
             <View style={{ width: 40 }} />
           </View>
           </View>
-          {wiersze.map((wiersz) => {
-            const zrobiony = !!odhaczone?.includes(wiersz.kilometraz);
-            return (
+          {wiersze.map((wiersz) => (
               <View key={wiersz.kilometraz} style={styles.pasTabeli}>
-                {zPtaszkiem ? (
-                  <Pressable
-                    onPress={() => onOdhacz?.(wiersz.kilometraz)}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: zrobiony }}
-                    accessibilityLabel={zrobiony ? `Przywróć ${wiersz.kilometraz}` : `Odhacz ${wiersz.kilometraz}`}
-                    style={{
-                      width: 36,
-                      minHeight: 28,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      borderRightWidth: 1,
-                      borderBottomWidth: 1,
-                      borderColor: theme.colors.border,
-                      backgroundColor: theme.colors.background,
-                    }}
-                  >
-                    <View style={{
-                      width: 18,
-                      height: 18,
-                      borderWidth: 2,
-                      borderColor: zrobiony ? SZARY_WIERSZA : theme.colors.text,
-                      borderRadius: 3,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      backgroundColor: zrobiony ? SZARY_WIERSZA : theme.colors.background,
-                    }}
-                    >
-                      {zrobiony ? <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '800', lineHeight: 14 }}>✓</Text> : null}
-                    </View>
-                  </Pressable>
-                ) : null}
-                {komorka(`${wiersz.kilometraz}|km`, wiersz.kilometraz, false, 78, zrobiony)}
+                {komorka(`${wiersz.kilometraz}|km`, wiersz.kilometraz, false, 78)}
                 {widoczne.map((k) => {
                   const kom = wiersz.komorki[k.nazwa];
                   const tekst = wartoscKolumny(wiersz, k.nazwa, k.pole);
                   const wyliczone = k.pole === 'rzedna' ? !!kom?.rzednaWyliczona : k.pole === 'odczyt' ? !!kom?.odczytWyliczony : false;
-                  return komorka(`${wiersz.kilometraz}|${k.klucz}`, tekst, wyliczone, szer(k.pole), zrobiony);
+                  return komorka(`${wiersz.kilometraz}|${k.klucz}`, tekst, wyliczone, szer(k.pole));
                 })}
-                {zrobiony ? (
-                  <View
-                    accessibilityLabel={`Edycja zablokowana ${wiersz.kilometraz}`}
-                    style={{ width: 40, minHeight: 28, alignItems: 'center', justifyContent: 'center' }}
-                  >
-                    <Text style={{ color: SZARY_WIERSZA, fontSize: 11, fontWeight: '800' }}>—</Text>
-                  </View>
-                ) : (
-                  <PrzyciskIkony ikona="edytuj" accessibilityLabel={`Edytuj ${wiersz.kilometraz}`} onPress={() => onEdytuj(wiersz.punkty)} />
-                )}
+                <PrzyciskIkony ikona="edytuj" accessibilityLabel={`Edytuj ${wiersz.kilometraz}`} onPress={() => onEdytuj(wiersz.punkty)} />
               </View>
-            );
-          })}
+          ))}
         </View>
       </ScrollView>
+      )}
     </View>
   );
 }

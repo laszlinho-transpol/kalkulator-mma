@@ -1049,3 +1049,11 @@ W filtrze Arkusza tyczenia pola Od i Do mają ten sam format co reszta aplikacji
 
 Nagłówek kolumn przy przewijaniu zostaje jak w 1.8.90. Reszta 1.8.89 bez zmian.
 
+## ETAP 39 — Arkusz: kolumna Kilometraż przy przewijaniu w bok (1.8.92)
+
+Tylko Arkusz tyczenia. Przy przesuwaniu tabeli w bok kolumna Kilometraż zostaje na miejscu i jest cały czas widoczna. Na przykład przy 0+000 do 0+200 widać dalej 0+010, a kolumna oś odjeżdża w lewo.
+
+Nagłówek kolumn dalej zostaje przy przewijaniu w dół i puszcza dopiero na górze tabeli. Róg z nazwą Kilometraż zostaje w obu kierunkach.
+
+Reszta 1.8.91 bez zmian: filtr Od i Do w postaci 0+000, ptaszki, osobny zapis w folderze, komórka 135,580 (+12 cm), odczyt ze światłem.
+

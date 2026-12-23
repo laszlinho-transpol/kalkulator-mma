@@ -2,7 +2,7 @@
 // WERSJA APLIKACJI + lista zmian (changelog)
 // ============================================================
 
-export const WERSJA_APLIKACJI = '1.8.91';
+export const WERSJA_APLIKACJI = '1.8.92';
 
 /** SHA wdrożenia Pages (`EXPO_PUBLIC_MMA_BUILD`) – widać, czy przeglądarka nie trzyma starego JS. */
 export const MMA_WEB_BUILD =
@@ -16,6 +16,15 @@ export interface WpisChangelog {
 }
 
 export const CHANGELOG: WpisChangelog[] = [
+  {
+    wersja: '1.8.92',
+    data: '2026-12-23',
+    tytul: 'Arkusz tyczenia: kolumna Kilometraż zostaje przy przewijaniu w bok',
+    zmiany: [
+      'W arkuszu kolumna Kilometraż zostaje na miejscu, a w bok przesuwają się tylko pozostałe kolumny',
+      'Nagłówek kolumn dalej zostaje przy przewijaniu w dół. Róg z nazwą Kilometraż zostaje w obu kierunkach',
+    ],
+  },
   {
     wersja: '1.8.91',
     data: '2026-12-23',
