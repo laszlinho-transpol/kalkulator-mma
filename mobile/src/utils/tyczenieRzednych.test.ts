@@ -5,7 +5,7 @@ import {
   grupyKilometrazu, kolejnoscKolumn, odczytajFoldery, poWpisieOdczytu, poWpisieRzednej, poWpisieSwiatla, przeliczPoHi, punktZeSpadku, pustaPara, pustaSesja, punktyWFiltrze, sesjaDoZapisu, sesjaMaDane,
   pustyPunkt, pustySpadek, punktyZTekstuTabeli, rozdzielGrupe, rzednaOdsadzkiMm, rzednaZeSwiatlem, tabelaGeodety,
   sesjaPoUruchomieniu, tekstCzasuZapisu, tekstOdczytuMm, tekstRzednej, tekstRzednejWKomorce, ukladTabeli, uzupelnijOdbicie, widokRoznicy, wierszeDoWydruku, wysokoscInstrumentuM, wzorWarstwy,
-  zakresKilometrazu, zapisekArkusza, zatwierdzGrupe, type PunktTyczenia,
+  przesuniecieNaglowka, zakresKilometrazu, zapisekArkusza, zatwierdzGrupe, type PunktTyczenia,
 } from './tyczenieRzednych';
 
 const HI = 96510;
@@ -409,5 +409,13 @@ describe('tyczenie po rzędnych', () => {
     const stary = odczytajZapiski(JSON.stringify([{ id: 'z1', nazwa: 'Trląg', sesja: sesjaDoZapisu(zaawansowany) }]));
     assert.equal(stary[0].rodzaj, 'zaawansowany');
     assert.equal(tekstRzednejWKomorce({ ...pustaPara(), rzedna: '135,580', swiatlo: '12' }), '135,580 (+12 cm)');
+  });
+
+  it('nagłówek arkusza zostaje przy przewijaniu i puszcza dopiero na górze tabeli', () => {
+    assert.equal(przesuniecieNaglowka(100, 400, 800, 56), 0);
+    assert.equal(przesuniecieNaglowka(400, 400, 800, 56), 0);
+    assert.equal(przesuniecieNaglowka(520, 400, 800, 56), 120);
+    assert.equal(przesuniecieNaglowka(2000, 400, 800, 56), 744);
+    assert.equal(przesuniecieNaglowka(400, 400, 800, 56), 0);
   });
 });

@@ -23,7 +23,7 @@ import {
   domknijRzedna, dopiszZeroOdczytu, formatujKilometraz, hiZPol, htmlTyczenia, kilometrazDoEdycji,
   nazwyDoZapisu, nowySzkicOsi, odczytajFoldery, odczytajNazwy, odczytajSesje, odczytajZapiski, poWpisieOdczytu, poWpisieRzednej, poWpisieSwiatla, polaczNazwy,
   przeliczPoHi, pustaPara, pustaSesja, pustySpadek, punktyWFiltrze, rozdzielGrupe, sesjaDoZapisu, sesjaMaDane, sesjaPoUruchomieniu, tekstCzasuZapisu, tekstRzednej, tekstRzednejWKomorce,
-  tekstRzednejZMm, tekstTyczenia, ukladTabeli, uzupelnijOdbicie, wartoscKolumny, widokRoznicy, wzorWarstwy, zakresKilometrazu, zapisekArkusza, zatwierdzGrupe,
+  przesuniecieNaglowka, tekstRzednejZMm, tekstTyczenia, ukladTabeli, uzupelnijOdbicie, wartoscKolumny, widokRoznicy, wzorWarstwy, zakresKilometrazu, zapisekArkusza, zatwierdzGrupe,
   type NazwaTyczenia, type ParaPol, type PunktTyczenia, type SesjaTyczenia, type SpadekSzkic, type TrybTyczenia, type ZapisekTyczenia,
 } from '../../../src/utils/tyczenieRzednych';
 
@@ -117,6 +117,7 @@ export default function TyczenieRzednychScreen() {
   const [pytanie, setPytanie] = useState<'' | TrybTyczenia>('');
   const [pytanieWyjscia, setPytanieWyjscia] = useState<'' | 'wstecz' | 'menu'>('');
   const [wyborKolumn, setWyborKolumn] = useState<Record<string, boolean>>({});
+  const [scrollY, setScrollY] = useState(0);
   const blokujZapis = useRef(false);
   const zapiskiWczytane = useRef(false);
 
@@ -569,7 +570,13 @@ export default function TyczenieRzednychScreen() {
         menuPress={() => wyjdz('menu')}
         zasada={ZASADA}
       />
-      <ScrollView ref={przewijanie} contentContainerStyle={[styles.tresc, { paddingBottom: insets.bottom + 24 }]} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        ref={przewijanie}
+        contentContainerStyle={[styles.tresc, { paddingBottom: insets.bottom + 24 }]}
+        keyboardShouldPersistTaps="handled"
+        scrollEventThrottle={16}
+        onScroll={(e) => setScrollY(e.nativeEvent.contentOffset.y)}
+      >
         {pytanieWyjscia ? (
           <Sekcja tytul="Wyjście" info="Zapis zostawia ten arkusz na później. Bez zapisu następne wejście jest puste. Pliki z listy zostają.">
             <Text style={{ color: theme.colors.text, fontWeight: '800' }}>Zapisać ten arkusz przed wyjściem?</Text>
@@ -729,6 +736,8 @@ export default function TyczenieRzednychScreen() {
             onFiltrOk={zatwierdzFiltr}
             onCalyZakres={pokazCalyZakres}
             onOdhacz={przelaczOdhaczenie}
+            scrollY={scrollY}
+            przewijanie={przewijanie}
             onZapisz={() => { void zapiszArkusz(false); }}
             onKopia={() => { void zapiszArkusz(true); }}
             onPdf={drukuj}
@@ -979,6 +988,7 @@ const SZARY_WIERSZA = '#9CA3AF';
 
 function TabelaGeodety({
   punkty, ukrytyKm, zOdczytem, wybor, onWybor, onEdytuj, odhaczone, onOdhacz,
+  przyklejNaglowek, scrollY, przewijanie,
 }: {
   punkty: PunktTyczenia[];
   ukrytyKm: string;
@@ -988,9 +998,38 @@ function TabelaGeodety({
   onEdytuj: (punkty: PunktTyczenia[]) => void;
   odhaczone?: string[];
   onOdhacz?: (km: string) => void;
+  przyklejNaglowek?: boolean;
+  scrollY?: number;
+  przewijanie?: React.RefObject<ScrollView | null>;
 }) {
   const theme = useMotyw();
   const [zaznaczenie, setZaznaczenie] = useState('');
+  const tabelaRef = useRef<View>(null);
+  const scrollYRef = useRef(scrollY ?? 0);
+  scrollYRef.current = scrollY ?? 0;
+  const [goraTabeli, setGoraTabeli] = useState(0);
+  const [wysokoscTabeli, setWysokoscTabeli] = useState(0);
+  const [wysokoscNaglowka, setWysokoscNaglowka] = useState(56);
+  const zmierzTabele = () => {
+    const tabela = tabelaRef.current;
+    const scroll = przewijanie?.current;
+    if (!przyklejNaglowek || !tabela || !scroll) return;
+    const mierzalny = scroll as unknown as {
+      measureInWindow?: (cb: (x: number, y: number, w: number, h: number) => void) => void;
+    };
+    tabela.measureInWindow((_x, yTabeli, _w, hTabeli) => {
+      mierzalny.measureInWindow?.((_sx, yScroll) => {
+        setGoraTabeli(yTabeli - yScroll + scrollYRef.current);
+        setWysokoscTabeli(hTabeli);
+      });
+    });
+  };
+  useEffect(() => {
+    zmierzTabele();
+  }, [przyklejNaglowek, punkty, ukrytyKm]);
+  const przesuniecie = przyklejNaglowek
+    ? przesuniecieNaglowka(scrollY ?? 0, goraTabeli, wysokoscTabeli, wysokoscNaglowka)
+    : 0;
   const opcje = { arkusz: zOdczytem, wybor };
   const uklad = ukladTabeli(punkty, opcje);
   const wiersze = uklad.wiersze.filter((w) => w.kilometraz !== ukrytyKm);
@@ -1065,7 +1104,16 @@ function TabelaGeodety({
         </ScrollView>
       ) : null}
       <ScrollView horizontal showsHorizontalScrollIndicator keyboardShouldPersistTaps="handled">
-        <View>
+        <View ref={tabelaRef} onLayout={zmierzTabele} collapsable={false}>
+          <View
+            accessibilityLabel="Nagłówek kolumn"
+            onLayout={(e) => setWysokoscNaglowka(e.nativeEvent.layout.height)}
+            style={przyklejNaglowek ? {
+              transform: [{ translateY: przesuniecie }],
+              zIndex: 4,
+              backgroundColor: theme.colors.background,
+            } : undefined}
+          >
           <View style={styles.pasTabeli}>
             {zPtaszkiem ? naglowek('ptaszek-g', '', 36, true) : null}
             {naglowek('km-g', 'Kilometraż', 78, true)}
@@ -1077,6 +1125,7 @@ function TabelaGeodety({
             {naglowek('km-p', '', 78)}
             {widoczne.map((k) => naglowek(`${k.klucz}-h`, k.etykieta, szer(k.pole)))}
             <View style={{ width: 40 }} />
+          </View>
           </View>
           {wiersze.map((wiersz) => {
             const zrobiony = !!odhaczone?.includes(wiersz.kilometraz);
@@ -1311,6 +1360,7 @@ function WidokArkusza({
   onGotowe, onZamknij, onUsun, onNowy, nowySpadekId, onZapisz, onKopia, onPdf, onMail, onPdfZDysku,
   onFolderZapisu, onNowyFolder, onOtwartyFolder, onDodajFolder,
   onFiltr, onFiltrOd, onFiltrDo, onFiltrOk, onCalyZakres, onOdhacz,
+  scrollY, przewijanie,
   pytanie, onPytanie, onTak, onNie, wyborKolumn, onWyborKolumn,
 }: {
   sesja: SesjaTyczenia;
@@ -1341,6 +1391,8 @@ function WidokArkusza({
   onFiltrOk: () => void;
   onCalyZakres: () => void;
   onOdhacz: (km: string) => void;
+  scrollY: number;
+  przewijanie: React.RefObject<ScrollView | null>;
   onKopia: () => void;
   onZmienSzkic: (punkt: PunktTyczenia) => void;
   onSpadki: (spadki: SpadekSzkic[]) => void;
@@ -1480,6 +1532,9 @@ function WidokArkusza({
         onEdytuj={onEdytuj}
         odhaczone={sesja.arkuszOdhaczone}
         onOdhacz={onOdhacz}
+        przyklejNaglowek
+        scrollY={scrollY}
+        przewijanie={przewijanie}
       />
       {sesja.szkicArkusz ? (
         <EdytorGrupy

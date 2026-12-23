@@ -1035,3 +1035,11 @@ Zapis arkusza jest osobnym plikiem. Nie nadpisuje pliku z Zaawansowane, na przyk
 
 Reszta 1.8.88 bez zmian: zapis wraca ze spadkiem, odległością i światłem, komórka 135,580 (+12 cm), odczyt od rzędnej ze światłem, ukrywanie kolumn tylko w arkuszu, pusty start zaawansowanego.
 
+## ETAP 37 — Arkusz: nagłówek kolumn przy przewijaniu (1.8.90)
+
+Tylko Arkusz tyczenia. Przy przewijaniu w dół górny wiersz z nazwami kolumn zostaje na miejscu. Przesuwają się tylko wiersze kilometrażu, aż do końca tabeli. Na przykład przy 0+000 do 0+200 widać dalej Kilometraż i oś, a wiersz 0+120 jest już pod spodem.
+
+Przy powrocie w górę nagłówek puszcza dopiero na samej górze tabeli. Poziome przewijanie tabeli rusza nagłówek razem z kolumnami.
+
+Reszta 1.8.89 bez zmian: filtr od–do, ptaszki, osobny zapis w folderze, komórka 135,580 (+12 cm), odczyt ze światłem, ukrywanie kolumn tylko w arkuszu, pusty start zaawansowanego.
+

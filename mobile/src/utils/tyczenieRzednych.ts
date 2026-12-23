@@ -1335,6 +1335,22 @@ export function tekstCzasuZapisu(iso: string): string {
   return `${wez('day')}.${wez('month')}.${wez('year')} ${wez('hour')}:${wez('minute')}`;
 }
 
+/**
+ * O ile przesunąć nagłówek arkusza w dół, żeby został na miejscu przy przewijaniu.
+ * 0 = nagłówek jest na górze tabeli. Koniec tabeli zatrzymuje nagłówek przy ostatnim wierszu.
+ */
+export function przesuniecieNaglowka(
+  scrollY: number,
+  goraTabeli: number,
+  wysokoscTabeli: number,
+  wysokoscNaglowka: number,
+): number {
+  const max = Math.max(0, wysokoscTabeli - wysokoscNaglowka);
+  const raw = scrollY - goraTabeli;
+  if (raw <= 0) return 0;
+  return Math.min(raw, max);
+}
+
 export function odczytajFoldery(json: string | null): string[] {
   if (!json) return [];
   try {

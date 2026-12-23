@@ -2,7 +2,7 @@
 // WERSJA APLIKACJI + lista zmian (changelog)
 // ============================================================
 
-export const WERSJA_APLIKACJI = '1.8.89';
+export const WERSJA_APLIKACJI = '1.8.90';
 
 /** SHA wdrożenia Pages (`EXPO_PUBLIC_MMA_BUILD`) – widać, czy przeglądarka nie trzyma starego JS. */
 export const MMA_WEB_BUILD =
@@ -16,6 +16,15 @@ export interface WpisChangelog {
 }
 
 export const CHANGELOG: WpisChangelog[] = [
+  {
+    wersja: '1.8.90',
+    data: '2026-12-23',
+    tytul: 'Arkusz tyczenia: nagłówek kolumn zostaje przy przewijaniu',
+    zmiany: [
+      'W arkuszu nazwy kolumn zostają na miejscu, a przesuwają się tylko wiersze kilometrażu',
+      'Nagłówek puszcza dopiero na samej górze tabeli. Poziome przewijanie rusza nagłówek razem z kolumnami',
+    ],
+  },
   {
     wersja: '1.8.89',
     data: '2026-12-23',
